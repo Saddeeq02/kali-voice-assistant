@@ -147,10 +147,24 @@ class TestWakeWord(unittest.TestCase):
         self.assertTrue(matched)
         self.assertEqual(rem, "mute audio")
 
+    def test_fox_wake_word_default(self) -> None:
+        from assistant.voice import match_wake_word
+
+        matched, rem = match_wake_word("Hey Fox, open terminal")
+        self.assertTrue(matched)
+        self.assertEqual(rem, "open terminal")
+
+    def test_fox_wake_word_phonetic_alias(self) -> None:
+        from assistant.voice import match_wake_word
+
+        matched, rem = match_wake_word("Hey folks, system status", "hey fox")
+        self.assertTrue(matched)
+        self.assertEqual(rem, "system status")
+
     def test_non_wake_phrase(self) -> None:
         from assistant.voice import match_wake_word
 
-        matched, rem = match_wake_word("what is the weather today", "hey kali")
+        matched, rem = match_wake_word("what is the weather today", "hey fox")
         self.assertFalse(matched)
         self.assertEqual(rem, "")
 

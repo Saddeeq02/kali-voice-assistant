@@ -352,7 +352,7 @@ class KaliAssistantGUI:
         ).pack(side="right", padx=6, pady=5)
 
     def _sync_settings(self) -> None:
-        self.config.wake_word = self.wake_var.get().strip() or "hey kali"
+        self.config.wake_word = self.wake_var.get().strip() or "hey fox"
         self.config.stt_backend = self.stt_var.get()
         self.config.whisper_model = self.model_var.get()
         self.config.llm_backend = self.llm_var.get()

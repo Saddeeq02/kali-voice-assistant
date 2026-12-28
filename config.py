@@ -31,8 +31,8 @@ DEFAULT_APP_ALIASES: dict[str, list[str]] = {
 class Config:
     """Runtime settings, overridable via environment variables."""
 
-    assistant_name: str = os.getenv("KVA_NAME", "Kali")
-    wake_word: str = os.getenv("KVA_WAKE_WORD", "hey kali")
+    assistant_name: str = os.getenv("KVA_NAME", "Fox")
+    wake_word: str = os.getenv("KVA_WAKE_WORD", "hey fox")
     stt_backend: str = os.getenv("KVA_STT_BACKEND", "auto")  # auto|faster-whisper|google|none
     whisper_model: str = os.getenv("KVA_WHISPER_MODEL", "base")
     tts_enabled: bool = os.getenv("KVA_TTS_ENABLED", "true").lower() in ("1", "true", "yes")

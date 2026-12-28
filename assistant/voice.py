@@ -13,11 +13,11 @@ from typing import Callable
 from config import Config
 
 
-def match_wake_word(text: str, wake_word: str = "hey kali") -> tuple[bool, str]:
+def match_wake_word(text: str, wake_word: str = "hey fox") -> tuple[bool, str]:
     """Check if an utterance starts with (or contains) the wake word.
 
     Returns ``(matched, remainder_command)``.
-    Example: ``("Hey Kali, open terminal", "hey kali") -> (True, "open terminal")``.
+    Example: ``("Hey Fox, open terminal", "hey fox") -> (True, "open terminal")``.
     """
     raw = text.strip()
     if not raw:
@@ -25,6 +25,15 @@ def match_wake_word(text: str, wake_word: str = "hey kali") -> tuple[bool, str]:
 
     target = re.sub(r"\s+", " ", wake_word.strip().lower())
     candidates = [target]
+    # Common phonetic/STT variations for "fox"
+    if "fox" in target:
+        for alt in (
+            "hey fox", "ok fox", "okay fox", "hi fox",
+            "hey folks", "hey vox", "hey fawks",
+            "fox",
+        ):
+            if alt not in candidates:
+                candidates.append(alt)
     # Common phonetic/STT variations for "kali"
     if "kali" in target:
         for alt in (

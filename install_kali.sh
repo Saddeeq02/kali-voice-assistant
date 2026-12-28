@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WHISPER_MODEL="${KVA_WHISPER_MODEL:-base}"
+ENABLE_AUTOSTART="${KVA_AUTOSTART:-0}"
 
 echo "==> Installing Kali Linux system dependencies..."
 sudo apt-get update
@@ -19,21 +21,44 @@ sudo apt-get install -y \
   ffmpeg
 
 echo "==> Creating Python virtual environment (.venv)..."
-python3 -m venv .venv
+python3 -m venv "$REPO_DIR/.venv"
 # shellcheck disable=SC1091
-source .venv/bin/activate
+source "$REPO_DIR/.venv/bin/activate"
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r "$REPO_DIR/requirements.txt"
 
 echo "==> Pre-downloading offline faster-whisper model ('$WHISPER_MODEL')..."
-echo "    (You can override this with: KVA_WHISPER_MODEL=tiny ./install_kali.sh)"
+echo "    (Override with: KVA_WHISPER_MODEL=tiny ./install_kali.sh)"
 python3 -c "from faster_whisper import WhisperModel; WhisperModel('$WHISPER_MODEL', device='cpu', compute_type='int8'); print('Model cached successfully!')" || \
   echo "    [Warning] Could not pre-download Whisper model right now. Re-run later while online for 100% offline STT."
 
+chmod +x "$REPO_DIR/start.sh" "$REPO_DIR/main.py"
+
+echo "==> Installing desktop application launcher..."
+DESKTOP_DIR="$HOME/.local/share/applications"
+mkdir -p "$DESKTOP_DIR"
+cat > "$DESKTOP_DIR/fox-voice-assistant.desktop" <<EOF
+[Desktop Entry]
+Name=Fox Voice Assistant
+Comment=Offline-ready voice-controlled system manager for Kali Linux
+Exec=$REPO_DIR/start.sh
+Icon=audio-input-microphone
+Terminal=false
+Type=Application
+Categories=Utility;System;
+EOF
+
+if [ "$ENABLE_AUTOSTART" = "1" ] || [ "${1:-}" = "--autostart" ]; then
+  echo "==> Enabling autostart on login..."
+  AUTOSTART_DIR="$HOME/.config/autostart"
+  mkdir -p "$AUTOSTART_DIR"
+  cp "$DESKTOP_DIR/fox-voice-assistant.desktop" "$AUTOSTART_DIR/fox-voice-assistant.desktop"
+fi
+
 echo ""
-echo "Done! Start the assistant with:"
-echo "  source .venv/bin/activate"
-echo "  python3 main.py --gui                                       # Desktop UI (with wake word + push-to-talk)"
-echo "  python3 main.py --wake --stt faster-whisper --llm offline   # Hands-free offline wake mode ('Hey Kali')"
-echo "  python3 main.py --voice                                     # Terminal push-to-talk mode"
-echo "  python3 main.py --text                                      # Keyboard-only mode"
+echo "Done! Launch Fox anytime with:"
+echo "  ./start.sh                    # Desktop UI (offline-ready, wake word: 'Hey Fox')"
+echo "  ./start.sh --wake             # Terminal hands-free wake mode ('Hey Fox')"
+echo "  ./start.sh --text             # Keyboard-only mode"
+echo ""
+echo "You can also open 'Fox Voice Assistant' from your Kali applications menu."

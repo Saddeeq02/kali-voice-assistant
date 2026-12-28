@@ -14,13 +14,20 @@ A complete, **offline-ready** voice-controlled system manager for **Kali Linux**
 - **Kali-ready System Actions** — System stats (CPU/RAM/disk/battery), network info, app launching (terminal, Firefox, Wireshark, Burp Suite, VS Code, file manager, etc.), volume/brightness, media playback, screenshots, file search/folder creation, ping, screen lock, power actions, and confirmed shell commands.
 - **Safety Layer** — Arbitrary shell commands (`run command ...`) and risky power actions (`sleep`, `reboot`, `shutdown`) always require explicit confirmation (`y/N` in terminal or popup dialog in GUI).
 
-## Setup on Kali Linux
+## Quickstart (Automated)
 
 ```bash
 git clone https://github.com/Saddeeq02/kali-voice-assistant.git
 cd kali-voice-assistant
-chmod +x install_kali.sh
-./install_kali.sh
+./start.sh
+```
+
+`./start.sh` automatically runs `./install_kali.sh` on first launch (creates `.venv`, installs `python3-tk` + audio tools, caches the offline `faster-whisper` model, and adds **Fox Voice Assistant** to your Kali applications menu), then launches the desktop UI in offline mode.
+
+To also launch automatically when you log in to Kali:
+
+```bash
+./install_kali.sh --autostart
 ```
 
 > Tip: For a smaller/faster offline voice model on older hardware, run `KVA_WHISPER_MODEL=tiny ./install_kali.sh`.
@@ -28,40 +35,38 @@ chmod +x install_kali.sh
 ## Usage
 
 ```bash
-source .venv/bin/activate
-
-# Desktop UI (auto-selected when running in a Kali desktop session)
-python3 main.py --gui
+# Desktop UI (auto-setup on first run, offline-ready, wake word: "Hey Fox")
+./start.sh
 
 # Hands-free wake-word mode in terminal (strictly offline)
-python3 main.py --wake --stt faster-whisper --llm offline
+./start.sh --wake --stt faster-whisper --llm offline
 
 # Push-to-talk mode in terminal
-python3 main.py --voice
+./start.sh --voice
 
 # Text-only mode (no mic needed)
-python3 main.py --text
+./start.sh --text
 
 # Single command
-python3 main.py --once "system status" --no-tts
+./start.sh --once "system status" --no-tts
 
 # Preview without executing
-python3 main.py --once "open wireshark" --dry-run
+./start.sh --once "open wireshark" --dry-run
 ```
 
 ## Example Voice Commands
 
-- `"Hey Kali, system status"` / `"check ram and disk"`
-- `"Hey Kali, what is my ip"` / `"network info"`
-- `"Hey Kali, open terminal"` / `"open firefox"` / `"open wireshark"` / `"open burp"`
-- `"Hey Kali, volume 50"` / `"turn volume up"` / `"mute"` / `"unmute"`
-- `"Hey Kali, brightness 70"`
-- `"Hey Kali, play"` / `"pause"` / `"next track"`
-- `"Hey Kali, take a screenshot"`
-- `"Hey Kali, list files in downloads"` / `"create folder projects"`
-- `"Hey Kali, ping 8.8.8.8"`
-- `"Hey Kali, lock screen"` / `"reboot"` / `"shutdown"` *(asks confirmation)*
-- `"Hey Kali, run command ls -la"` *(always asks confirmation)*
+- `"Hey Fox, system status"` / `"check ram and disk"`
+- `"Hey Fox, what is my ip"` / `"network info"`
+- `"Hey Fox, open terminal"` / `"open firefox"` / `"open wireshark"` / `"open burp"`
+- `"Hey Fox, volume 50"` / `"turn volume up"` / `"mute"` / `"unmute"`
+- `"Hey Fox, brightness 70"`
+- `"Hey Fox, play"` / `"pause"` / `"next track"`
+- `"Hey Fox, take a screenshot"`
+- `"Hey Fox, list files in downloads"` / `"create folder projects"`
+- `"Hey Fox, ping 8.8.8.8"`
+- `"Hey Fox, lock screen"` / `"reboot"` / `"shutdown"` *(asks confirmation)*
+- `"Hey Fox, run command ls -la"` *(always asks confirmation)*
 
 ## Environment Variables
 
