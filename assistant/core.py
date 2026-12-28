@@ -44,11 +44,15 @@ class VoiceAssistant:
         text: str,
         *,
         confirm_fn: Callable[[str], bool] | None = None,
+        on_event: Callable[[dict], None] | None = None,
     ) -> ActionResult:
+        from assistant.safety import classify_action
+
         cleaned = text.strip()
         if not cleaned:
             return ActionResult(False, "Empty command.")
 
+        started = time.monotonic()
         self._log(f"INPUT: {cleaned}")
         intent = self.router.route(cleaned)
         if intent is None:
@@ -57,8 +61,18 @@ class VoiceAssistant:
                 "Say 'help' for examples, or enable Ollama/Gemini in settings."
             )
             self._log(f"UNMATCHED: {cleaned}")
+            if on_event:
+                on_event({
+                    "input": cleaned,
+                    "action": "unmatched",
+                    "args": {},
+                    "risk": "low",
+                    "status": "unmatched",
+                    "ms": int((time.monotonic() - started) * 1000),
+                })
             return ActionResult(False, msg)
 
+        risk = classify_action(intent.action, intent.args).value
         allowed = confirm_if_needed(
             intent.action,
             intent.description or f"{intent.action} {intent.args}",
@@ -68,10 +82,28 @@ class VoiceAssistant:
         )
         if not allowed:
             self._log(f"CANCELLED: {intent.action} {intent.args}")
+            if on_event:
+                on_event({
+                    "input": cleaned,
+                    "action": intent.action,
+                    "args": intent.args,
+                    "risk": risk,
+                    "status": "cancelled",
+                    "ms": int((time.monotonic() - started) * 1000),
+                })
             return ActionResult(False, "Cancelled.")
 
         result = self.actions.execute(intent.action, intent.args)
         self._log(f"ACTION: {intent.action} {intent.args} -> ok={result.ok}")
+        if on_event:
+            on_event({
+                "input": cleaned,
+                "action": intent.action,
+                "args": intent.args,
+                "risk": risk,
+                "status": "ok" if result.ok else "error",
+                "ms": int((time.monotonic() - started) * 1000),
+            })
         return result
 
     def run_text_loop(self) -> None:

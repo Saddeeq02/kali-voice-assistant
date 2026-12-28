@@ -1,43 +1,174 @@
-"""Dark Kali-themed Tkinter desktop GUI for the Kali Linux Voice Assistant."""
+"""Tactical cyber/HUD desktop GUI for the Fox (Kali Linux) Voice Assistant."""
 
 from __future__ import annotations
 
 import datetime as dt
+import json
+import math
+import os
+import platform
+import random
+import shutil
+import socket
 import threading
 import tkinter as tk
-from tkinter import messagebox, scrolledtext, ttk
+from pathlib import Path
+from tkinter import scrolledtext, ttk
 
 from assistant.core import VoiceAssistant
-from assistant.voice import WakeWordListener
+from assistant.voice import WakeWordListener, list_microphones
 from config import Config
 
 
-# Kali-inspired dark palette
-BG = "#0f1419"
-SURFACE = "#171f27"
-SURFACE_ALT = "#1f2a35"
-BORDER = "#2a3846"
-TEXT = "#e6edf3"
-MUTED = "#8b9eb0"
-ACCENT = "#2ea8ff"
-ACCENT_DARK = "#1c6ca8"
-GREEN = "#2ecc71"
-AMBER = "#f5a623"
-RED = "#ff5f56"
+# Tactical obsidian & cyber-cyan palette
+BG = "#080c12"
+PANEL = "#0e1520"
+PANEL_ALT = "#131c29"
+INPUT_BG = "#0b111a"
+BORDER = "#1e2d40"
+BORDER_GLOW = "#00d4ff"
+
+TEXT = "#e6eef6"
+MUTED = "#7b90a6"
+DIM = "#4d6175"
+
+CYAN = "#00d4ff"
+CYAN_DIM = "#0c4257"
+EMERALD = "#00e676"
+EMERALD_DIM = "#0f3d28"
+AMBER = "#ffb300"
+CRIMSON = "#ff4d5a"
+CRIMSON_DIM = "#47181f"
+VIOLET = "#b388ff"
+
+
+def _read_system_telemetry() -> dict:
+    """Gather lightweight live system metrics without external dependencies."""
+    info = {
+        "cpu_pct": 0.0,
+        "load_str": "0.00",
+        "ram_pct": 0.0,
+        "ram_str": "0.0/0.0 GiB",
+        "disk_pct": 0.0,
+        "disk_str": "0/0 GiB",
+        "bat_str": "AC / N/A",
+        "bat_pct": None,
+        "ip": "offline",
+        "host": platform.node() or "kali",
+        "kernel": platform.release().split("-")[0],
+    }
+
+    try:
+        load1, _load5, _load15 = os.getloadavg()
+        cpus = os.cpu_count() or 1
+        info["load_str"] = f"{load1:.2f}"
+        info["cpu_pct"] = min(100.0, (load1 / cpus) * 100.0)
+    except OSError:
+        pass
+
+    meminfo = Path("/proc/meminfo")
+    if meminfo.exists():
+        kv: dict[str, int] = {}
+        try:
+            for line in meminfo.read_text().splitlines():
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    first = v.strip().split()[0]
+                    if first.isdigit():
+                        kv[k.strip()] = int(first)
+            total = kv.get("MemTotal", 0)
+            avail = kv.get("MemAvailable", 0)
+            if total > 0:
+                used = total - avail
+                info["ram_pct"] = (used / total) * 100.0
+                info["ram_str"] = f"{used / 1048576:.1f}/{total / 1048576:.1f} GiB"
+        except OSError:
+            pass
+
+    try:
+        usage = shutil.disk_usage("/")
+        if usage.total > 0:
+            info["disk_pct"] = (usage.used / usage.total) * 100.0
+            info["disk_str"] = f"{usage.used / 1024**3:.0f}/{usage.total / 1024**3:.0f} GiB"
+    except OSError:
+        pass
+
+    power_dir = Path("/sys/class/power_supply")
+    if power_dir.exists():
+        for bat in sorted(power_dir.glob("BAT*")):
+            cap = bat / "capacity"
+            st = bat / "status"
+            if cap.exists():
+                try:
+                    pct = int(cap.read_text().strip())
+                    state = st.read_text().strip() if st.exists() else ""
+                    short_st = "CHG" if "charg" in state.lower() and "dis" not in state.lower() else "BAT"
+                    info["bat_pct"] = pct
+                    info["bat_str"] = f"{pct}% ({short_st})"
+                except (OSError, ValueError):
+                    pass
+                break
+
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(0.2)
+            s.connect(("8.8.8.8", 80))
+            info["ip"] = s.getsockname()[0]
+    except OSError:
+        info["ip"] = "127.0.0.1"
+
+    return info
+
+
+class TacticalGauge(tk.Frame):
+    """Compact horizontal telemetry meter with label, percentage, and bar."""
+
+    def __init__(self, master, title: str, color: str = CYAN) -> None:
+        super().__init__(master, bg=PANEL)
+        self.color = color
+        top = tk.Frame(self, bg=PANEL)
+        top.pack(fill="x")
+        tk.Label(top, text=title, fg=MUTED, bg=PANEL, font=("DejaVu Sans Mono", 8, "bold")).pack(side="left")
+        self.val_lbl = tk.Label(top, text="--", fg=TEXT, bg=PANEL, font=("DejaVu Sans Mono", 8))
+        self.val_lbl.pack(side="right")
+
+        self.canvas = tk.Canvas(self, height=7, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER)
+        self.canvas.pack(fill="x", pady=(2, 0))
+        self._bar = self.canvas.create_rectangle(0, 0, 0, 9, fill=color, outline="")
+
+    def update_value(self, pct: float, label_text: str) -> None:
+        self.val_lbl.configure(text=label_text)
+        w = max(1, self.canvas.winfo_width())
+        fill_w = int((max(0.0, min(100.0, pct)) / 100.0) * w)
+        bar_color = self.color
+        if pct >= 85:
+            bar_color = CRIMSON
+        elif pct >= 68:
+            bar_color = AMBER
+        self.canvas.coords(self._bar, 0, 0, fill_w, 9)
+        self.canvas.itemconfig(self._bar, fill=bar_color)
 
 
 class KaliAssistantGUI:
-    """Interactive desktop UI with wake-word toggle, push-to-talk, settings, and chat log."""
+    """3-column cyber command-center UI for Fox Voice Assistant."""
 
     def __init__(self, assistant: VoiceAssistant) -> None:
         self.assistant = assistant
         self.config: Config = assistant.config
 
         self.root = tk.Tk()
-        self.root.title(f"{self.config.assistant_name} Voice Assistant")
-        self.root.geometry("860x640")
-        self.root.minsize(720, 520)
+        self.root.title(f"{self.config.assistant_name.upper()} // COMMAND DECK")
+        self.root.geometry("1120x720")
+        self.root.minsize(920, 600)
         self.root.configure(bg=BG)
+
+        self.history: list[str] = []
+        self.history_idx: int = -1
+        self.cmd_count = 0
+        self.active_tab = "console"
+        self.visual_mode = "idle"  # idle | wake | listen | process | error
+        self._phase = 0.0
+        self._alive = True
 
         self.wake_listener = WakeWordListener(
             self.assistant.voice,
@@ -46,22 +177,29 @@ class KaliAssistantGUI:
             on_wake=self._on_wake_detected,
         )
 
+        self._mic_map: dict[str, int | None] = {"System Default": None}
         self._build_styles()
         self._build_layout()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        self._append_message(
-            self.config.assistant_name,
-            f"Ready! Click 'Push to Talk', toggle 'Wake Word ({self.config.wake_word})', or type a command below.",
-            tag="assistant",
+        self._append_console("SYSTEM", "Command deck initialized. Offline engine armed.", "system")
+        self._append_console(
+            self.config.assistant_name.upper(),
+            f"Say '{self.config.wake_word}' after starting wake mode, click PTT, or type below.",
+            "assistant",
         )
         if not self.assistant.voice.has_microphone_stack():
-            self._append_message(
-                "System",
-                "Microphone libraries (SpeechRecognition / PyAudio) are not installed yet. "
-                "Text mode & quick actions work now. Run `./install_kali.sh` on Kali for full voice support.",
-                tag="warn",
+            self._append_console(
+                "WARN",
+                "Voice libraries missing (SpeechRecognition / PyAudio). Run `./install_kali.sh` on Kali for mic input.",
+                "warn",
             )
+
+        self._tick_clock()
+        self._tick_telemetry()
+        self._tick_visualizer()
+
+    # ── Styling & Layout ────────────────────────────────────────────────────
 
     def _build_styles(self) -> None:
         style = ttk.Style(self.root)
@@ -69,360 +207,858 @@ class KaliAssistantGUI:
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure("TCombobox", fieldbackground=SURFACE_ALT, background=SURFACE_ALT, foreground=TEXT)
+        style.configure(
+            "Dark.TCombobox",
+            fieldbackground=INPUT_BG,
+            background=PANEL_ALT,
+            foreground=TEXT,
+            bordercolor=BORDER,
+            arrowcolor=CYAN,
+            selectbackground=CYAN_DIM,
+            selectforeground=TEXT,
+        )
+        style.map(
+            "Dark.TCombobox",
+            fieldbackground=[("readonly", INPUT_BG)],
+            foreground=[("readonly", TEXT)],
+        )
+
+    def _panel(self, parent, **pack_kw) -> tk.Frame:
+        frame = tk.Frame(parent, bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
+        frame.pack(**pack_kw)
+        return frame
+
+    def _section_header(self, parent, title: str, accent: str = CYAN) -> None:
+        row = tk.Frame(parent, bg=PANEL)
+        row.pack(fill="x", padx=10, pady=(10, 6))
+        tk.Frame(row, bg=accent, width=3, height=12).pack(side="left", padx=(0, 6))
+        tk.Label(row, text=title, fg=CYAN if accent == CYAN else TEXT, bg=PANEL, font=("DejaVu Sans Mono", 8, "bold")).pack(side="left")
+
+    def _draw_fox_emblem(self, canvas: tk.Canvas) -> None:
+        # Geometric cyber fox icon
+        canvas.create_polygon(8, 6, 17, 17, 11, 22, fill=CYAN_DIM, outline=CYAN, width=1.5)
+        canvas.create_polygon(36, 6, 27, 17, 33, 22, fill=CYAN_DIM, outline=CYAN, width=1.5)
+        canvas.create_polygon(11, 22, 22, 14, 33, 22, 22, 38, fill="#102536", outline=CYAN, width=1.8)
+        canvas.create_oval(16, 22, 19, 25, fill=EMERALD, outline="")
+        canvas.create_oval(25, 22, 28, 25, fill=EMERALD, outline="")
+        canvas.create_polygon(20, 32, 24, 32, 22, 36, fill=TEXT, outline="")
 
     def _build_layout(self) -> None:
-        # Header
-        header = tk.Frame(self.root, bg=SURFACE, height=62, highlightthickness=1, highlightbackground=BORDER)
+        # ── Top Header HUD Bar ──
+        header = tk.Frame(self.root, bg=PANEL, height=64, highlightthickness=1, highlightbackground=BORDER)
         header.pack(fill="x", side="top")
         header.pack_propagate(False)
 
-        title_wrap = tk.Frame(header, bg=SURFACE)
-        title_wrap.pack(side="left", padx=16, pady=10)
+        left_h = tk.Frame(header, bg=PANEL)
+        left_h.pack(side="left", padx=14, pady=8)
+        logo = tk.Canvas(left_h, width=44, height=44, bg=PANEL, highlightthickness=0)
+        logo.pack(side="left", padx=(0, 10))
+        self._draw_fox_emblem(logo)
+
+        title_box = tk.Frame(left_h, bg=PANEL)
+        title_box.pack(side="left")
         tk.Label(
-            title_wrap,
-            text=f"{self.config.assistant_name} Voice Assistant",
-            font=("DejaVu Sans", 15, "bold"),
+            title_box,
+            text=f"{self.config.assistant_name.upper()} // COMMAND DECK",
             fg=TEXT,
-            bg=SURFACE,
+            bg=PANEL,
+            font=("DejaVu Sans Mono", 14, "bold"),
         ).pack(anchor="w")
-        tk.Label(
-            title_wrap,
-            text="Offline-ready Kali Linux system control",
-            font=("DejaVu Sans", 9),
+        self.subtitle_lbl = tk.Label(
+            title_box,
+            text="KALI LINUX  ·  NEURAL VOICE ENGINE  ·  v0.2",
             fg=MUTED,
-            bg=SURFACE,
-        ).pack(anchor="w")
+            bg=PANEL,
+            font=("DejaVu Sans Mono", 8),
+        )
+        self.subtitle_lbl.pack(anchor="w")
 
-        status_wrap = tk.Frame(header, bg=SURFACE)
-        status_wrap.pack(side="right", padx=16)
-        self.status_dot = tk.Canvas(status_wrap, width=12, height=12, bg=SURFACE, highlightthickness=0)
-        self.status_dot.pack(side="left", padx=(0, 6))
-        self._dot_id = self.status_dot.create_oval(1, 1, 11, 11, fill=GREEN, outline="")
-        self.status_var = tk.StringVar(value="Idle")
-        tk.Label(
-            status_wrap,
-            textvariable=self.status_var,
-            font=("DejaVu Sans", 10, "bold"),
+        # Center status pill + mode badges
+        mid_h = tk.Frame(header, bg=PANEL)
+        mid_h.pack(side="left", expand=True)
+
+        self.mode_badge = tk.Label(
+            mid_h,
+            text="OFFLINE CORE",
+            fg=EMERALD,
+            bg=EMERALD_DIM,
+            font=("DejaVu Sans Mono", 8, "bold"),
+            padx=8,
+            pady=3,
+        )
+        self.mode_badge.pack(side="left", padx=4)
+
+        self.wake_badge = tk.Label(
+            mid_h,
+            text=f"WAKE: {self.config.wake_word.upper()}",
+            fg=CYAN,
+            bg=CYAN_DIM,
+            font=("DejaVu Sans Mono", 8, "bold"),
+            padx=8,
+            pady=3,
+        )
+        self.wake_badge.pack(side="left", padx=4)
+
+        self.stt_badge = tk.Label(
+            mid_h,
+            text=f"STT: {self.config.stt_backend.upper()}",
             fg=TEXT,
-            bg=SURFACE,
-        ).pack(side="left")
+            bg=PANEL_ALT,
+            font=("DejaVu Sans Mono", 8, "bold"),
+            padx=8,
+            pady=3,
+        )
+        self.stt_badge.pack(side="left", padx=4)
 
-        # Settings bar
-        settings = tk.Frame(self.root, bg=BG, pady=8, padx=14)
-        settings.pack(fill="x")
+        # Right status & live clock
+        right_h = tk.Frame(header, bg=PANEL)
+        right_h.pack(side="right", padx=16)
 
-        tk.Label(settings, text="Wake word:", fg=MUTED, bg=BG, font=("DejaVu Sans", 9)).pack(side="left")
+        pill = tk.Frame(right_h, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER, padx=10, pady=4)
+        pill.pack(side="left", padx=(0, 12))
+        self.status_dot = tk.Canvas(pill, width=10, height=10, bg=INPUT_BG, highlightthickness=0)
+        self.status_dot.pack(side="left", padx=(0, 6))
+        self._dot_id = self.status_dot.create_oval(1, 1, 9, 9, fill=EMERALD, outline="")
+        self.status_var = tk.StringVar(value="STANDBY")
+        tk.Label(pill, textvariable=self.status_var, fg=TEXT, bg=INPUT_BG, font=("DejaVu Sans Mono", 9, "bold")).pack(side="left")
+
+        self.clock_lbl = tk.Label(right_h, text="00:00:00", fg=CYAN, bg=PANEL, font=("DejaVu Sans Mono", 11, "bold"))
+        self.clock_lbl.pack(side="left")
+
+        # Thin accent hairline under header
+        tk.Frame(self.root, bg=CYAN, height=1).pack(fill="x")
+
+        # ── Body: 3-Column Command Center ──
+        body = tk.Frame(self.root, bg=BG, padx=10, pady=10)
+        body.pack(fill="both", expand=True)
+
+        # LEFT COLUMN: Visualizer + Live Telemetry + Quick Ops
+        left_col = tk.Frame(body, bg=BG, width=240)
+        left_col.pack(side="left", fill="y", padx=(0, 10))
+        left_col.pack_propagate(False)
+
+        vis_panel = self._panel(left_col, fill="x", pady=(0, 8))
+        self._section_header(vis_panel, "AUDIO SIGNAL")
+        self.vis_canvas = tk.Canvas(vis_panel, height=74, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER)
+        self.vis_canvas.pack(fill="x", padx=10, pady=(0, 6))
+        self.vis_bars = []
+        num_bars = 24
+        for i in range(num_bars):
+            x0 = 8 + i * 8.6
+            bar = self.vis_canvas.create_rectangle(x0, 35, x0 + 5, 39, fill=CYAN_DIM, outline="")
+            self.vis_bars.append(bar)
+        self.vis_caption = tk.Label(
+            vis_panel,
+            text="CHANNEL IDLE · 16kHz MONO",
+            fg=DIM,
+            bg=PANEL,
+            font=("DejaVu Sans Mono", 7, "bold"),
+        )
+        self.vis_caption.pack(anchor="w", padx=10, pady=(0, 8))
+
+        tel_panel = self._panel(left_col, fill="x", pady=(0, 8))
+        self._section_header(tel_panel, "SYSTEM TELEMETRY")
+        gauges = tk.Frame(tel_panel, bg=PANEL, padx=10)
+        gauges.pack(fill="x", pady=(0, 8))
+        self.cpu_gauge = TacticalGauge(gauges, "CPU LOAD", CYAN)
+        self.cpu_gauge.pack(fill="x", pady=4)
+        self.ram_gauge = TacticalGauge(gauges, "MEMORY", VIOLET)
+        self.ram_gauge.pack(fill="x", pady=4)
+        self.disk_gauge = TacticalGauge(gauges, "DISK /", EMERALD)
+        self.disk_gauge.pack(fill="x", pady=4)
+
+        net_box = tk.Frame(tel_panel, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER, padx=8, pady=6)
+        net_box.pack(fill="x", padx=10, pady=(2, 10))
+        self.host_lbl = tk.Label(net_box, text="HOST: --", fg=TEXT, bg=INPUT_BG, font=("DejaVu Sans Mono", 8), anchor="w")
+        self.host_lbl.pack(fill="x")
+        self.ip_lbl = tk.Label(net_box, text="IP:   --", fg=CYAN, bg=INPUT_BG, font=("DejaVu Sans Mono", 8), anchor="w")
+        self.ip_lbl.pack(fill="x")
+        self.bat_lbl = tk.Label(net_box, text="PWR:  --", fg=EMERALD, bg=INPUT_BG, font=("DejaVu Sans Mono", 8), anchor="w")
+        self.bat_lbl.pack(fill="x")
+
+        ops_panel = self._panel(left_col, fill="both", expand=True)
+        self._section_header(ops_panel, "QUICK OPS")
+        grid = tk.Frame(ops_panel, bg=PANEL, padx=8, pady=2)
+        grid.pack(fill="both", expand=True)
+        quick_ops = [
+            ("STATUS", "system status"),
+            ("NET INFO", "network info"),
+            ("TERMINAL", "open terminal"),
+            ("FIREFOX", "open firefox"),
+            ("WIRESHARK", "open wireshark"),
+            ("BURP", "open burp"),
+            ("VOL +", "turn volume up"),
+            ("VOL -", "turn volume down"),
+            ("MUTE", "mute"),
+            ("SCREENSHOT", "take a screenshot"),
+            ("LOCK", "lock screen"),
+            ("HELP", "help"),
+        ]
+        for idx, (label, cmd) in enumerate(quick_ops):
+            r, c = divmod(idx, 2)
+            btn = tk.Button(
+                grid,
+                text=label,
+                command=lambda command=cmd: self._submit_command(command),
+                bg=PANEL_ALT,
+                fg=TEXT,
+                activebackground=CYAN_DIM,
+                activeforeground=CYAN,
+                relief="flat",
+                bd=0,
+                highlightthickness=1,
+                highlightbackground=BORDER,
+                font=("DejaVu Sans Mono", 8, "bold"),
+                pady=6,
+                cursor="hand2",
+            )
+            btn.grid(row=r, column=c, sticky="nsew", padx=3, pady=3)
+        grid.columnconfigure(0, weight=1)
+        grid.columnconfigure(1, weight=1)
+
+        # RIGHT COLUMN: Engine Control & Session Inspector
+        right_col = tk.Frame(body, bg=BG, width=228)
+        right_col.pack(side="right", fill="y", padx=(10, 0))
+        right_col.pack_propagate(False)
+
+        eng_panel = self._panel(right_col, fill="x", pady=(0, 8))
+        self._section_header(eng_panel, "ENGINE CONFIG")
+        form = tk.Frame(eng_panel, bg=PANEL, padx=10)
+        form.pack(fill="x", pady=(0, 10))
+
+        def _field_lbl(txt: str) -> None:
+            tk.Label(form, text=txt, fg=MUTED, bg=PANEL, font=("DejaVu Sans Mono", 7, "bold"), anchor="w").pack(
+                fill="x", pady=(6, 2)
+            )
+
+        _field_lbl("WAKE PHRASE")
         self.wake_var = tk.StringVar(value=self.config.wake_word)
         wake_entry = tk.Entry(
-            settings,
+            form,
             textvariable=self.wake_var,
-            width=12,
-            bg=SURFACE_ALT,
-            fg=TEXT,
-            insertbackground=TEXT,
+            bg=INPUT_BG,
+            fg=CYAN,
+            insertbackground=CYAN,
             relief="flat",
-            font=("DejaVu Sans", 9),
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            font=("DejaVu Sans Mono", 9, "bold"),
         )
-        wake_entry.pack(side="left", padx=(4, 12), ipady=3)
+        wake_entry.pack(fill="x", ipady=4)
         wake_entry.bind("<FocusOut>", lambda _e: self._sync_settings())
         wake_entry.bind("<Return>", lambda _e: self._sync_settings())
 
-        tk.Label(settings, text="STT:", fg=MUTED, bg=BG, font=("DejaVu Sans", 9)).pack(side="left")
+        _field_lbl("STT BACKEND")
         self.stt_var = tk.StringVar(value=self.config.stt_backend)
         stt_box = ttk.Combobox(
-            settings,
+            form,
             textvariable=self.stt_var,
             values=["faster-whisper", "auto", "google", "none"],
             state="readonly",
-            width=14,
+            style="Dark.TCombobox",
+            font=("DejaVu Sans Mono", 8),
         )
-        stt_box.pack(side="left", padx=(4, 12))
+        stt_box.pack(fill="x")
         stt_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
 
-        tk.Label(settings, text="Whisper:", fg=MUTED, bg=BG, font=("DejaVu Sans", 9)).pack(side="left")
+        _field_lbl("WHISPER MODEL")
         self.model_var = tk.StringVar(value=self.config.whisper_model)
         model_box = ttk.Combobox(
-            settings,
+            form,
             textvariable=self.model_var,
             values=["tiny", "base", "small"],
             state="readonly",
-            width=7,
+            style="Dark.TCombobox",
+            font=("DejaVu Sans Mono", 8),
         )
-        model_box.pack(side="left", padx=(4, 12))
+        model_box.pack(fill="x")
         model_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
 
-        tk.Label(settings, text="LLM:", fg=MUTED, bg=BG, font=("DejaVu Sans", 9)).pack(side="left")
+        _field_lbl("MICROPHONE INPUT")
+        mic_choices = ["System Default"]
+        for idx, name in list_microphones()[:12]:
+            short = f"[{idx}] {name[:24]}"
+            self._mic_map[short] = idx
+            mic_choices.append(short)
+        self.mic_var = tk.StringVar(value="System Default")
+        if self.config.mic_index is not None:
+            for k, v in self._mic_map.items():
+                if v == self.config.mic_index:
+                    self.mic_var.set(k)
+                    break
+        mic_box = ttk.Combobox(
+            form,
+            textvariable=self.mic_var,
+            values=mic_choices,
+            state="readonly",
+            style="Dark.TCombobox",
+            font=("DejaVu Sans Mono", 8),
+        )
+        mic_box.pack(fill="x")
+        mic_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
+
+        _field_lbl("COMMAND BRAIN (LLM)")
         self.llm_var = tk.StringVar(value=self.config.llm_backend)
         llm_box = ttk.Combobox(
-            settings,
+            form,
             textvariable=self.llm_var,
             values=["offline", "ollama", "gemini"],
             state="readonly",
-            width=8,
+            style="Dark.TCombobox",
+            font=("DejaVu Sans Mono", 8),
         )
-        llm_box.pack(side="left", padx=(4, 12))
+        llm_box.pack(fill="x")
         llm_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
 
         self.tts_var = tk.BooleanVar(value=self.config.tts_enabled)
         tk.Checkbutton(
-            settings,
-            text="Speak replies",
+            form,
+            text="VOICE OUTPUT (TTS)",
             variable=self.tts_var,
             command=self._sync_settings,
             fg=TEXT,
-            bg=BG,
-            activebackground=BG,
+            bg=PANEL,
+            activebackground=PANEL,
+            activeforeground=CYAN,
+            selectcolor=INPUT_BG,
+            font=("DejaVu Sans Mono", 8, "bold"),
+        ).pack(anchor="w", pady=(8, 2))
+
+        # Session Metrics Panel
+        met_panel = self._panel(right_col, fill="both", expand=True)
+        self._section_header(met_panel, "SESSION INSPECTOR")
+        mbody = tk.Frame(met_panel, bg=PANEL, padx=10)
+        mbody.pack(fill="both", expand=True)
+
+        self.stat_cmds = self._kv_row(mbody, "COMMANDS", "0", CYAN)
+        self.stat_last = self._kv_row(mbody, "LAST ACTION", "none", TEXT)
+        self.stat_ms = self._kv_row(mbody, "LATENCY", "-- ms", EMERALD)
+        self.stat_risk = self._kv_row(mbody, "RISK TIER", "LOW", EMERALD)
+
+        btn_stack = tk.Frame(met_panel, bg=PANEL, padx=10, pady=10)
+        btn_stack.pack(side="bottom", fill="x")
+        tk.Button(
+            btn_stack,
+            text="PRELOAD OFFLINE MODEL",
+            command=self._preload_model_async,
+            bg=EMERALD_DIM,
+            fg=EMERALD,
+            activebackground="#17593a",
             activeforeground=TEXT,
-            selectcolor=SURFACE_ALT,
-            font=("DejaVu Sans", 9),
-        ).pack(side="left")
-
-        # Main split: chat log + quick actions sidebar
-        main = tk.Frame(self.root, bg=BG, padx=14)
-        main.pack(fill="both", expand=True)
-
-        # Chat log
-        log_frame = tk.Frame(main, bg=SURFACE, highlightthickness=1, highlightbackground=BORDER)
-        log_frame.pack(side="left", fill="both", expand=True, padx=(0, 10))
-
-        self.log = scrolledtext.ScrolledText(
-            log_frame,
-            wrap="word",
-            bg=SURFACE,
-            fg=TEXT,
-            insertbackground=TEXT,
-            font=("DejaVu Sans Mono", 10),
             relief="flat",
-            padx=12,
-            pady=10,
-            state="disabled",
-        )
-        self.log.pack(fill="both", expand=True)
-        self.log.tag_configure("user", foreground="#79c0ff", font=("DejaVu Sans Mono", 10, "bold"))
-        self.log.tag_configure("assistant", foreground=TEXT)
-        self.log.tag_configure("system", foreground=GREEN)
-        self.log.tag_configure("warn", foreground=AMBER)
-        self.log.tag_configure("error", foreground=RED)
-        self.log.tag_configure("time", foreground=MUTED, font=("DejaVu Sans Mono", 8))
-
-        # Sidebar quick actions
-        side = tk.Frame(main, bg=SURFACE, width=185, highlightthickness=1, highlightbackground=BORDER)
-        side.pack(side="right", fill="y")
-        side.pack_propagate(False)
-
-        tk.Label(
-            side,
-            text="Quick Actions",
-            fg=MUTED,
-            bg=SURFACE,
-            font=("DejaVu Sans", 9, "bold"),
-            pady=10,
+            highlightthickness=1,
+            highlightbackground="#1e5c40",
+            font=("DejaVu Sans Mono", 8, "bold"),
+            pady=6,
+            cursor="hand2",
+        ).pack(fill="x", pady=(0, 5))
+        tk.Button(
+            btn_stack,
+            text="TEST VOICE OUTPUT",
+            command=self._test_tts,
+            bg=PANEL_ALT,
+            fg=TEXT,
+            activebackground=CYAN_DIM,
+            activeforeground=CYAN,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=BORDER,
+            font=("DejaVu Sans Mono", 8, "bold"),
+            pady=6,
+            cursor="hand2",
         ).pack(fill="x")
 
-        quick_commands = [
-            ("System Status", "system status"),
-            ("Network Info", "network info"),
-            ("Battery Status", "battery status"),
-            ("Open Terminal", "open terminal"),
-            ("Open Firefox", "open firefox"),
-            ("Open Wireshark", "open wireshark"),
-            ("Volume Up", "turn volume up"),
-            ("Volume Down", "turn volume down"),
-            ("Mute Audio", "mute"),
-            ("Screenshot", "take a screenshot"),
-            ("Help", "help"),
-        ]
-        for label, cmd in quick_commands:
-            btn = tk.Button(
-                side,
-                text=label,
-                command=lambda c=cmd: self._submit_command(c),
-                bg=SURFACE_ALT,
-                fg=TEXT,
-                activebackground=ACCENT_DARK,
-                activeforeground=TEXT,
-                relief="flat",
-                anchor="w",
-                padx=12,
-                pady=5,
-                font=("DejaVu Sans", 9),
-                cursor="hand2",
-            )
-            btn.pack(fill="x", padx=8, pady=2)
+        # CENTER COLUMN: Console / Events Tabbed Deck + Command Input
+        center = tk.Frame(body, bg=BG)
+        center.pack(side="left", fill="both", expand=True)
 
+        deck = self._panel(center, fill="both", expand=True)
+
+        # Tab Header
+        tab_bar = tk.Frame(deck, bg=PANEL_ALT, height=34)
+        tab_bar.pack(fill="x")
+        tab_bar.pack_propagate(False)
+
+        self.tab_console_btn = tk.Button(
+            tab_bar,
+            text="  CONSOLE  ",
+            command=lambda: self._switch_tab("console"),
+            bg=PANEL,
+            fg=CYAN,
+            relief="flat",
+            font=("DejaVu Sans Mono", 8, "bold"),
+            cursor="hand2",
+        )
+        self.tab_console_btn.pack(side="left", fill="y")
+        self.tab_events_btn = tk.Button(
+            tab_bar,
+            text="  EVENTS / TELEMETRY  ",
+            command=lambda: self._switch_tab("events"),
+            bg=PANEL_ALT,
+            fg=MUTED,
+            relief="flat",
+            font=("DejaVu Sans Mono", 8, "bold"),
+            cursor="hand2",
+        )
+        self.tab_events_btn.pack(side="left", fill="y")
         tk.Button(
-            side,
-            text="Preload Offline Model",
-            command=self._preload_model_async,
-            bg="#1b3a2e",
-            fg="#a7f3d0",
-            activebackground="#235340",
+            tab_bar,
+            text="CLEAR",
+            command=self._clear_active_tab,
+            bg=PANEL_ALT,
+            fg=MUTED,
             activeforeground=TEXT,
             relief="flat",
-            pady=6,
-            font=("DejaVu Sans", 8, "bold"),
+            font=("DejaVu Sans Mono", 8, "bold"),
+            padx=12,
             cursor="hand2",
-        ).pack(side="bottom", fill="x", padx=8, pady=10)
+        ).pack(side="right", fill="y")
 
-        # Bottom controls: voice buttons + text input
-        bottom = tk.Frame(self.root, bg=BG, padx=14, pady=12)
-        bottom.pack(fill="x", side="bottom")
+        # Console view
+        self.console_wrap = tk.Frame(deck, bg=INPUT_BG)
+        self.console_wrap.pack(fill="both", expand=True)
+        self.console = scrolledtext.ScrolledText(
+            self.console_wrap,
+            wrap="word",
+            bg=INPUT_BG,
+            fg=TEXT,
+            insertbackground=CYAN,
+            font=("DejaVu Sans Mono", 9),
+            relief="flat",
+            padx=14,
+            pady=10,
+            state="disabled",
+            borderwidth=0,
+        )
+        self.console.pack(fill="both", expand=True)
+        self.console.tag_configure("time", foreground=DIM, font=("DejaVu Sans Mono", 8))
+        self.console.tag_configure("user", foreground=CYAN, font=("DejaVu Sans Mono", 9, "bold"))
+        self.console.tag_configure("voice", foreground=VIOLET, font=("DejaVu Sans Mono", 9, "bold"))
+        self.console.tag_configure("assistant", foreground=TEXT, font=("DejaVu Sans Mono", 9, "bold"))
+        self.console.tag_configure("body", foreground="#cfdbe8", font=("DejaVu Sans Mono", 9))
+        self.console.tag_configure("system", foreground=EMERALD, font=("DejaVu Sans Mono", 9, "bold"))
+        self.console.tag_configure("warn", foreground=AMBER, font=("DejaVu Sans Mono", 9))
+        self.console.tag_configure("error", foreground=CRIMSON, font=("DejaVu Sans Mono", 9))
 
-        controls = tk.Frame(bottom, bg=BG)
-        controls.pack(fill="x", pady=(0, 8))
+        # Events / audit telemetry view
+        self.events_wrap = tk.Frame(deck, bg=INPUT_BG)
+        self.events_log = scrolledtext.ScrolledText(
+            self.events_wrap,
+            wrap="none",
+            bg=INPUT_BG,
+            fg=TEXT,
+            font=("DejaVu Sans Mono", 8),
+            relief="flat",
+            padx=14,
+            pady=10,
+            state="disabled",
+            borderwidth=0,
+        )
+        self.events_log.pack(fill="both", expand=True)
+        self.events_log.tag_configure("hdr", foreground=CYAN, font=("DejaVu Sans Mono", 8, "bold"))
+        self.events_log.tag_configure("ok", foreground=EMERALD)
+        self.events_log.tag_configure("err", foreground=CRIMSON)
+        self.events_log.tag_configure("warn", foreground=AMBER)
+        self.events_log.tag_configure("dim", foreground=DIM)
+
+        self.events_log.configure(state="normal")
+        self.events_log.insert("end", "TIME      RISK    STATUS     LATENCY   ACTION & ARGS\n", "hdr")
+        self.events_log.insert("end", "--------  ------  ---------  --------  ------------------------------------\n", "dim")
+        self.events_log.configure(state="disabled")
+
+        # Bottom command deck bar
+        controls = tk.Frame(center, bg=BG, pady=8)
+        controls.pack(fill="x")
 
         self.wake_btn = tk.Button(
             controls,
-            text="Start Wake Word",
+            text="◉  START WAKE WORD",
             command=self._toggle_wake_word,
-            bg=SURFACE_ALT,
+            bg=PANEL_ALT,
             fg=TEXT,
-            activebackground=ACCENT_DARK,
-            activeforeground=TEXT,
+            activebackground=CYAN_DIM,
+            activeforeground=CYAN,
             relief="flat",
+            highlightthickness=1,
+            highlightbackground=BORDER,
             padx=14,
             pady=7,
-            font=("DejaVu Sans", 10, "bold"),
+            font=("DejaVu Sans Mono", 9, "bold"),
             cursor="hand2",
         )
         self.wake_btn.pack(side="left", padx=(0, 8))
 
         self.ptt_btn = tk.Button(
             controls,
-            text="Push to Talk",
+            text="▸  PUSH TO TALK",
             command=self._push_to_talk_async,
-            bg=ACCENT,
-            fg="#08121a",
-            activebackground=ACCENT_DARK,
-            activeforeground=TEXT,
+            bg=CYAN,
+            fg="#05131c",
+            activebackground="#00b0d6",
+            activeforeground="#05131c",
             relief="flat",
-            padx=14,
+            padx=16,
             pady=7,
-            font=("DejaVu Sans", 10, "bold"),
+            font=("DejaVu Sans Mono", 9, "bold"),
             cursor="hand2",
         )
         self.ptt_btn.pack(side="left", padx=(0, 8))
 
-        tk.Button(
+        self.hint_lbl = tk.Label(
             controls,
-            text="Clear Log",
-            command=self._clear_log,
-            bg=SURFACE,
-            fg=MUTED,
-            activebackground=SURFACE_ALT,
-            activeforeground=TEXT,
-            relief="flat",
-            padx=12,
-            pady=7,
-            font=("DejaVu Sans", 9),
-            cursor="hand2",
-        ).pack(side="right")
+            text="↑/↓ history  ·  Enter to execute",
+            fg=DIM,
+            bg=BG,
+            font=("DejaVu Sans Mono", 8),
+        )
+        self.hint_lbl.pack(side="right")
 
-        entry_row = tk.Frame(bottom, bg=SURFACE, highlightthickness=1, highlightbackground=BORDER)
-        entry_row.pack(fill="x")
+        # Prompt Input Box
+        prompt_frame = tk.Frame(center, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER_GLOW)
+        prompt_frame.pack(fill="x")
+        tk.Label(
+            prompt_frame,
+            text=f"{self.config.assistant_name.lower()}@kali ❯",
+            fg=CYAN,
+            bg=INPUT_BG,
+            font=("DejaVu Sans Mono", 10, "bold"),
+            padx=10,
+        ).pack(side="left")
 
         self.input_var = tk.StringVar()
         self.entry = tk.Entry(
-            entry_row,
+            prompt_frame,
             textvariable=self.input_var,
-            bg=SURFACE,
+            bg=INPUT_BG,
             fg=TEXT,
-            insertbackground=TEXT,
+            insertbackground=CYAN,
             relief="flat",
-            font=("DejaVu Sans", 11),
+            font=("DejaVu Sans Mono", 10),
         )
-        self.entry.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+        self.entry.pack(side="left", fill="x", expand=True, ipady=10)
         self.entry.bind("<Return>", lambda _e: self._on_send_clicked())
+        self.entry.bind("<Up>", self._history_up)
+        self.entry.bind("<Down>", self._history_down)
         self.entry.focus_set()
 
         tk.Button(
-            entry_row,
-            text="Send",
+            prompt_frame,
+            text="EXEC",
             command=self._on_send_clicked,
-            bg=ACCENT,
-            fg="#08121a",
-            activebackground=ACCENT_DARK,
-            activeforeground=TEXT,
+            bg=CYAN_DIM,
+            fg=CYAN,
+            activebackground=CYAN,
+            activeforeground="#05131c",
             relief="flat",
-            padx=18,
+            padx=16,
             pady=8,
-            font=("DejaVu Sans", 10, "bold"),
+            font=("DejaVu Sans Mono", 9, "bold"),
             cursor="hand2",
-        ).pack(side="right", padx=6, pady=5)
+        ).pack(side="right", padx=4, pady=4)
+
+    def _kv_row(self, parent, key: str, value: str, color: str) -> tk.Label:
+        row = tk.Frame(parent, bg=PANEL)
+        row.pack(fill="x", pady=3)
+        tk.Label(row, text=key, fg=MUTED, bg=PANEL, font=("DejaVu Sans Mono", 8)).pack(side="left")
+        lbl = tk.Label(row, text=value, fg=color, bg=PANEL, font=("DejaVu Sans Mono", 8, "bold"))
+        lbl.pack(side="right")
+        return lbl
+
+    # ── Tabs & Output ───────────────────────────────────────────────────────
+
+    def _switch_tab(self, tab: str) -> None:
+        self.active_tab = tab
+        if tab == "console":
+            self.events_wrap.pack_forget()
+            self.console_wrap.pack(fill="both", expand=True)
+            self.tab_console_btn.configure(bg=PANEL, fg=CYAN)
+            self.tab_events_btn.configure(bg=PANEL_ALT, fg=MUTED)
+        else:
+            self.console_wrap.pack_forget()
+            self.events_wrap.pack(fill="both", expand=True)
+            self.tab_events_btn.configure(bg=PANEL, fg=CYAN)
+            self.tab_console_btn.configure(bg=PANEL_ALT, fg=MUTED)
+
+    def _append_console(self, sender: str, text: str, tag: str = "assistant") -> None:
+        stamp = dt.datetime.now().strftime("%H:%M:%S")
+        self.console.configure(state="normal")
+        self.console.insert("end", f"{stamp} ", "time")
+        self.console.insert("end", f"[{sender}] ", tag)
+        body_tag = tag if tag in ("warn", "error", "system") else "body"
+        self.console.insert("end", f"{text}\n\n", body_tag)
+        self.console.see("end")
+        self.console.configure(state="disabled")
+
+    def _append_event(self, ev: dict) -> None:
+        self.cmd_count += 1
+        stamp = dt.datetime.now().strftime("%H:%M:%S")
+        risk = str(ev.get("risk", "low")).upper()
+        status = str(ev.get("status", "ok")).upper()
+        ms = int(ev.get("ms", 0))
+        action = str(ev.get("action", "unknown"))
+        args_str = json.dumps(ev.get("args", {}), separators=(",", ":"))
+        if len(args_str) > 54:
+            args_str = args_str[:51] + "..."
+
+        tag = "ok" if status == "OK" else ("warn" if status in ("CANCELLED", "UNMATCHED") else "err")
+        line = f"{stamp}  {risk:<6}  {status:<9}  {ms:>5} ms  {action} {args_str}\n"
+
+        self.events_log.configure(state="normal")
+        self.events_log.insert("end", line, tag)
+        self.events_log.see("end")
+        self.events_log.configure(state="disabled")
+
+        self.stat_cmds.configure(text=str(self.cmd_count))
+        self.stat_last.configure(text=action[:16])
+        self.stat_ms.configure(text=f"{ms} ms")
+        risk_color = CRIMSON if risk == "HIGH" else (AMBER if risk == "MEDIUM" else EMERALD)
+        self.stat_risk.configure(text=risk, fg=risk_color)
+
+    def _clear_active_tab(self) -> None:
+        if self.active_tab == "console":
+            self.console.configure(state="normal")
+            self.console.delete("1.0", "end")
+            self.console.configure(state="disabled")
+        else:
+            self.events_log.configure(state="normal")
+            self.events_log.delete("3.0", "end")
+            self.events_log.configure(state="disabled")
+
+    # ── Settings & History ──────────────────────────────────────────────────
 
     def _sync_settings(self) -> None:
         self.config.wake_word = self.wake_var.get().strip() or "hey fox"
         self.config.stt_backend = self.stt_var.get()
         self.config.whisper_model = self.model_var.get()
+        self.config.mic_index = self._mic_map.get(self.mic_var.get())
         self.config.llm_backend = self.llm_var.get()
         self.assistant.voice.set_tts_enabled(self.tts_var.get())
 
-    def _set_status(self, text: str, color: str | None = None) -> None:
-        self.status_var.set(text)
+        self.wake_badge.configure(text=f"WAKE: {self.config.wake_word.upper()}")
+        self.stt_badge.configure(text=f"STT: {self.config.stt_backend.upper()}")
+        if self.config.llm_backend == "offline":
+            self.mode_badge.configure(text="OFFLINE CORE", fg=EMERALD, bg=EMERALD_DIM)
+        else:
+            self.mode_badge.configure(text=f"LLM: {self.config.llm_backend.upper()}", fg=VIOLET, bg="#281a45")
+
+    def _history_up(self, _e) -> None:
+        if not self.history:
+            return
+        if self.history_idx == -1:
+            self.history_idx = len(self.history) - 1
+        elif self.history_idx > 0:
+            self.history_idx -= 1
+        self.input_var.set(self.history[self.history_idx])
+        self.entry.icursor("end")
+
+    def _history_down(self, _e) -> None:
+        if not self.history or self.history_idx == -1:
+            return
+        if self.history_idx < len(self.history) - 1:
+            self.history_idx += 1
+            self.input_var.set(self.history[self.history_idx])
+        else:
+            self.history_idx = -1
+            self.input_var.set("")
+        self.entry.icursor("end")
+
+    # ── Status & Animations ─────────────────────────────────────────────────
+
+    def _set_status(self, text: str, color: str | None = None, mode: str | None = None) -> None:
+        low = text.lower()
         if color is None:
-            low = text.lower()
             if "error" in low or "failed" in low:
-                color = RED
-            elif "listening" in low or "awake" in low or "wake mode" in low or "transcribing" in low:
-                color = ACCENT
-            elif "loading" in low or "calibrating" in low:
+                color = CRIMSON
+            elif "listening" in low or "awake" in low or "transcribing" in low or "wake mode" in low:
+                color = CYAN
+            elif "loading" in low or "calibrating" in low or "processing" in low:
                 color = AMBER
             else:
-                color = GREEN
+                color = EMERALD
+        if mode is None:
+            if "listening" in low or "awake" in low or "transcribing" in low:
+                mode = "listen"
+            elif "wake mode" in low:
+                mode = "wake"
+            elif "processing" in low or "loading" in low:
+                mode = "process"
+            elif "error" in low or "failed" in low:
+                mode = "error"
+            else:
+                mode = "idle"
+
+        self.visual_mode = mode
+        self.status_var.set(text.upper()[:22])
         self.status_dot.itemconfig(self._dot_id, fill=color)
+        cap_map = {
+            "idle": "CHANNEL IDLE · 16kHz MONO",
+            "wake": f"ARMED · AWAITING '{self.config.wake_word.upper()}'",
+            "listen": "ACTIVE CAPTURE · STREAMING",
+            "process": "DISPATCHING COMMAND...",
+            "error": "SIGNAL FAULT DETECTED",
+        }
+        self.vis_caption.configure(text=cap_map.get(mode, "CHANNEL ACTIVE"), fg=color if mode != "idle" else DIM)
 
     def _set_status_threadsafe(self, text: str) -> None:
-        self.root.after(0, lambda: self._set_status(text))
+        if self._alive:
+            self.root.after(0, lambda: self._set_status(text))
 
-    def _append_message(self, sender: str, text: str, tag: str = "assistant") -> None:
-        stamp = dt.datetime.now().strftime("%H:%M:%S")
-        self.log.configure(state="normal")
-        self.log.insert("end", f"[{stamp}] ", "time")
-        self.log.insert("end", f"{sender}: ", tag)
-        self.log.insert("end", f"{text}\n\n", tag if tag in ("warn", "error", "system") else "assistant")
-        self.log.see("end")
-        self.log.configure(state="disabled")
+    def _tick_clock(self) -> None:
+        if not self._alive:
+            return
+        self.clock_lbl.configure(text=dt.datetime.now().strftime("%H:%M:%S"))
+        self.root.after(1000, self._tick_clock)
 
-    def _clear_log(self) -> None:
-        self.log.configure(state="normal")
-        self.log.delete("1.0", "end")
-        self.log.configure(state="disabled")
+    def _tick_telemetry(self) -> None:
+        if not self._alive:
+            return
+        info = _read_system_telemetry()
+        self.cpu_gauge.update_value(info["cpu_pct"], f"load {info['load_str']}")
+        self.ram_gauge.update_value(info["ram_pct"], info["ram_str"])
+        self.disk_gauge.update_value(info["disk_pct"], info["disk_str"])
+        self.host_lbl.configure(text=f"HOST: {info['host']} ({info['kernel']})")
+        self.ip_lbl.configure(text=f"IP:   {info['ip']}")
+        self.bat_lbl.configure(text=f"PWR:  {info['bat_str']}")
+        self.root.after(2000, self._tick_telemetry)
+
+    def _tick_visualizer(self) -> None:
+        if not self._alive:
+            return
+        self._phase += 0.28
+        mid = 37
+        mode = self.visual_mode
+        if self.assistant.voice.is_speaking():
+            mode = "listen"
+
+        for i, bar in enumerate(self.vis_bars):
+            x0 = 8 + i * 8.6
+            if mode == "listen":
+                amp = 10 + 22 * abs(math.sin(self._phase * 1.4 + i * 0.45)) + random.uniform(-2, 4)
+                color = CYAN
+            elif mode == "wake":
+                amp = 5 + 10 * abs(math.sin(self._phase * 0.65 + i * 0.3))
+                color = "#1f8fb0"
+            elif mode == "process":
+                amp = 6 + 14 * abs(math.sin(self._phase * 2.2 - i * 0.5))
+                color = AMBER
+            elif mode == "error":
+                amp = 4 + 6 * abs(math.sin(self._phase + i * 0.6))
+                color = CRIMSON
+            else:
+                amp = 2 + 2.5 * abs(math.sin(self._phase * 0.35 + i * 0.25))
+                color = CYAN_DIM
+            amp = max(2, min(32, amp))
+            self.vis_canvas.coords(bar, x0, mid - amp, x0 + 5, mid + amp)
+            self.vis_canvas.itemconfig(bar, fill=color)
+
+        self.root.after(60, self._tick_visualizer)
+
+    # ── Custom Dark Confirmation Modal ──────────────────────────────────────
 
     def _confirm_dialog(self, prompt: str) -> bool:
-        """Thread-safe Tkinter confirmation dialog for high-risk actions."""
-        result_holder = [False]
+        result = [False]
         done = threading.Event()
 
-        def ask() -> None:
-            result_holder[0] = messagebox.askyesno("Confirm Action", prompt, parent=self.root)
-            done.set()
+        def show() -> None:
+            dlg = tk.Toplevel(self.root)
+            dlg.title("AUTHORIZATION REQUIRED")
+            dlg.geometry("420x190")
+            dlg.configure(bg=PANEL)
+            dlg.resizable(False, False)
+            dlg.transient(self.root)
+            dlg.grab_set()
+
+            tk.Frame(dlg, bg=CRIMSON, height=3).pack(fill="x")
+            tk.Label(
+                dlg,
+                text="⚠  HIGH-RISK ACTION CONFIRMATION",
+                fg=CRIMSON,
+                bg=PANEL,
+                font=("DejaVu Sans Mono", 10, "bold"),
+                pady=12,
+            ).pack(fill="x")
+            tk.Label(
+                dlg,
+                text=prompt,
+                fg=TEXT,
+                bg=PANEL,
+                wraplength=370,
+                font=("DejaVu Sans Mono", 9),
+                pady=6,
+            ).pack(fill="x", padx=20)
+
+            btns = tk.Frame(dlg, bg=PANEL, pady=16)
+            btns.pack(side="bottom")
+
+            def choose(val: bool) -> None:
+                result[0] = val
+                dlg.destroy()
+                done.set()
+
+            tk.Button(
+                btns,
+                text="ABORT",
+                command=lambda: choose(False),
+                bg=PANEL_ALT,
+                fg=TEXT,
+                relief="flat",
+                highlightthickness=1,
+                highlightbackground=BORDER,
+                width=12,
+                pady=6,
+                font=("DejaVu Sans Mono", 9, "bold"),
+                cursor="hand2",
+            ).pack(side="left", padx=8)
+            tk.Button(
+                btns,
+                text="AUTHORIZE",
+                command=lambda: choose(True),
+                bg=CRIMSON_DIM,
+                fg=CRIMSON,
+                relief="flat",
+                highlightthickness=1,
+                highlightbackground=CRIMSON,
+                width=12,
+                pady=6,
+                font=("DejaVu Sans Mono", 9, "bold"),
+                cursor="hand2",
+            ).pack(side="left", padx=8)
+
+            dlg.protocol("WM_DELETE_WINDOW", lambda: choose(False))
 
         if threading.current_thread() is threading.main_thread():
-            ask()
+            show()
         else:
-            self.root.after(0, ask)
+            self.root.after(0, show)
             done.wait()
-        return result_holder[0]
+        return result[0]
+
+    # ── Command Dispatch & Voice Hooks ──────────────────────────────────────
 
     def _on_send_clicked(self) -> None:
         text = self.input_var.get().strip()
         if not text:
             return
         self.input_var.set("")
-        self._submit_command(text)
+        self.history.append(text)
+        self.history_idx = -1
+        self._submit_command(text, source="YOU", tag="user")
 
-    def _submit_command(self, text: str, source: str = "You") -> None:
+    def _submit_command(self, text: str, source: str = "YOU", tag: str = "user") -> None:
         self._sync_settings()
-        self._append_message(source, text, tag="user")
-        self._set_status("Processing...", AMBER)
+        self._append_console(source, text, tag=tag)
+        self._set_status("PROCESSING", AMBER, "process")
 
         def worker() -> None:
-            result = self.assistant.handle_text(text, confirm_fn=self._confirm_dialog)
-            tag = "assistant" if result.ok else "error"
-            self.root.after(0, lambda: self._append_message(self.config.assistant_name, result.message, tag=tag))
+            result = self.assistant.handle_text(
+                text,
+                confirm_fn=self._confirm_dialog,
+                on_event=lambda ev: self.root.after(0, lambda e=ev: self._append_event(e)),
+            )
+            rtag = "assistant" if result.ok else "error"
+            self.root.after(0, lambda: self._append_console(self.config.assistant_name.upper(), result.message, tag=rtag))
             self.assistant.voice.speak(result.message)
-            status_after = f"Wake mode: say '{self.config.wake_word}'" if self.wake_listener.is_running else "Idle"
+            status_after = f"Wake mode: {self.config.wake_word}" if self.wake_listener.is_running else "STANDBY"
             self._set_status_threadsafe(status_after)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -430,48 +1066,44 @@ class KaliAssistantGUI:
     def _on_wake_detected(self) -> None:
         self.root.after(
             0,
-            lambda: self._append_message("Wake", f"Wake word '{self.config.wake_word}' detected!", tag="system"),
+            lambda: self._append_console("WAKE", f"Trigger '{self.config.wake_word}' recognized.", tag="system"),
         )
 
     def _on_voice_command(self, cmd: str) -> None:
-        self.root.after(0, lambda: self._submit_command(cmd, source="You (voice)"))
+        self.root.after(0, lambda: self._submit_command(cmd, source="VOICE", tag="voice"))
 
     def _toggle_wake_word(self) -> None:
         self._sync_settings()
         if self.wake_listener.is_running:
             self.wake_listener.stop()
-            self.wake_btn.configure(text="Start Wake Word", bg=SURFACE_ALT)
-            self._set_status("Idle", GREEN)
-            self._append_message("System", "Wake-word listener stopped.", tag="system")
+            self.wake_btn.configure(text="◉  START WAKE WORD", bg=PANEL_ALT, fg=TEXT, highlightbackground=BORDER)
+            self._set_status("STANDBY", EMERALD, "idle")
+            self._append_console("SYSTEM", "Wake-word listener disarmed.", tag="system")
             return
 
         ok, msg = self.wake_listener.start()
         if ok:
-            self.wake_btn.configure(text="Stop Wake Word", bg="#8b2635")
-            self._set_status(f"Wake mode: say '{self.config.wake_word}'", ACCENT)
-            self._append_message("System", msg, tag="system")
+            self.wake_btn.configure(text="◉  STOP WAKE WORD", bg=CRIMSON_DIM, fg=CRIMSON, highlightbackground=CRIMSON)
+            self._set_status(f"Wake mode: {self.config.wake_word}", CYAN, "wake")
+            self._append_console("SYSTEM", msg, tag="system")
         else:
-            self._append_message("System", msg, tag="warn")
+            self._append_console("WARN", msg, tag="warn")
 
     def _push_to_talk_async(self) -> None:
         self._sync_settings()
         if not self.assistant.voice.has_microphone_stack():
-            self._append_message(
-                "System",
-                "Voice dependencies missing. Run `./install_kali.sh` on Kali first.",
-                tag="warn",
-            )
+            self._append_console("WARN", "Voice libraries missing. Run `./install_kali.sh` on Kali first.", tag="warn")
             return
-        self.ptt_btn.configure(state="disabled", text="Listening...")
+        self.ptt_btn.configure(state="disabled", text="◉  LISTENING...")
 
         def worker() -> None:
             text = self.assistant.voice.listen_once(on_status=self._set_status_threadsafe)
-            self.root.after(0, lambda: self.ptt_btn.configure(state="normal", text="Push to Talk"))
+            self.root.after(0, lambda: self.ptt_btn.configure(state="normal", text="▸  PUSH TO TALK"))
             if text:
-                self.root.after(0, lambda: self._submit_command(text, source="You (voice)"))
+                self.root.after(0, lambda: self._submit_command(text, source="VOICE", tag="voice"))
             else:
-                self.root.after(0, lambda: self._append_message("System", "Didn't catch that. Try again.", tag="warn"))
-                self._set_status_threadsafe("Idle")
+                self.root.after(0, lambda: self._append_console("WARN", "No intelligible speech captured.", tag="warn"))
+                self._set_status_threadsafe("STANDBY")
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -481,12 +1113,17 @@ class KaliAssistantGUI:
         def worker() -> None:
             ok, msg = self.assistant.voice.preload_model(on_status=self._set_status_threadsafe)
             tag = "system" if ok else "warn"
-            self.root.after(0, lambda: self._append_message("System", msg, tag=tag))
-            self._set_status_threadsafe("Idle")
+            self.root.after(0, lambda: self._append_console("SYSTEM", msg, tag=tag))
+            self._set_status_threadsafe("STANDBY")
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _test_tts(self) -> None:
+        self._sync_settings()
+        self.assistant.voice.speak(f"{self.config.assistant_name} audio channel online and ready.")
+
     def _on_close(self) -> None:
+        self._alive = False
         if self.wake_listener.is_running:
             self.wake_listener.stop()
         self.root.destroy()
@@ -496,6 +1133,6 @@ class KaliAssistantGUI:
 
 
 def launch_gui(assistant: VoiceAssistant) -> None:
-    """Create and run the desktop GUI."""
+    """Create and run the desktop HUD."""
     app = KaliAssistantGUI(assistant)
     app.run()
