@@ -1,0 +1,6 @@
+# Optional voice I/O dependencies (the assistant works in --text mode with stdlib only)
+SpeechRecognition>=3.10.4
+PyAudio>=0.2.14
+
+# Optional offline speech-to-text (recommended on Kali for privacy)
+faster-whisper>=1.0.3

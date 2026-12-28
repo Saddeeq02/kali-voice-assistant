@@ -1,0 +1,279 @@
+"""Intent router: offline rule-based parser with optional Ollama or Gemini fallback."""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from config import Config
+
+
+KNOWN_FOLDERS: dict[str, str] = {
+    "home": "~",
+    "downloads": "~/Downloads",
+    "download": "~/Downloads",
+    "documents": "~/Documents",
+    "docs": "~/Documents",
+    "desktop": "~/Desktop",
+    "pictures": "~/Pictures",
+    "music": "~/Music",
+    "videos": "~/Videos",
+}
+
+
+@dataclass
+class Intent:
+    action: str
+    args: dict = field(default_factory=dict)
+    description: str = ""
+    confidence: float = 1.0
+
+
+def _resolve_folder(raw: str) -> str:
+    cleaned = raw.strip().strip("\"'").lower()
+    if cleaned in KNOWN_FOLDERS:
+        return KNOWN_FOLDERS[cleaned]
+    if cleaned.startswith(("/", "~", "./")):
+        return raw.strip().strip("\"'")
+    return str(Path("~") / raw.strip().strip("\"'"))
+
+
+def parse_offline(text: str) -> Intent | None:
+    """Parse natural English voice commands into structured actions without an LLM."""
+    raw = text.strip()
+    if not raw:
+        return None
+    low = re.sub(r"[?!.,]+$", "", raw.lower()).strip()
+
+    # Help
+    if low in ("help", "what can you do", "commands", "list commands"):
+        return Intent("help", {}, "Show available commands")
+
+    # Time
+    if re.search(r"\b(what time|current time|tell me the time|what's the time)\b", low):
+        return Intent("tell_time", {}, "Tell the current time")
+
+    # System status / battery / network
+    if re.search(r"\b(system status|ram|memory|disk|storage|cpu|load|stats)\b", low):
+        return Intent("system_status", {}, "Check system status")
+    if re.search(r"\b(battery|charge|charging)\b", low):
+        return Intent("battery_status", {}, "Check battery status")
+    if re.search(r"\b(my ip|ip address|network info|network status|interfaces|wifi status)\b", low):
+        return Intent("network_info", {}, "Show network interfaces and IPs")
+
+    # Explicit shell command
+    m = re.match(r"^(?:run command|execute|shell|terminal command)\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        cmd = m.group(1).strip()
+        return Intent("run_shell", {"command": cmd}, f"Run shell command: {cmd}")
+
+    # Volume controls
+    if re.search(r"\bunmute\b", low):
+        return Intent("mute_volume", {"mute": False}, "Unmute audio")
+    if re.search(r"\bmute\b", low):
+        return Intent("mute_volume", {"mute": True}, "Mute audio")
+    m = re.search(r"\b(?:set )?volume(?: to)?\s+(\d{1,3})\s*%?\b", low)
+    if m:
+        lvl = int(m.group(1))
+        return Intent("set_volume", {"level": lvl}, f"Set volume to {lvl}%")
+    if re.search(r"\b(turn (?:the )?(?:volume |it )?up|volume up|louder|increase volume)\b", low):
+        m_num = re.search(r"\bby\s+(\d{1,2})\b", low)
+        step = int(m_num.group(1)) if m_num else 10
+        return Intent("adjust_volume", {"delta": step}, f"Increase volume by {step}%")
+    if re.search(r"\b(turn (?:the )?(?:volume |it )?down|volume down|quieter|softer|lower volume|decrease volume)\b", low):
+        m_num = re.search(r"\bby\s+(\d{1,2})\b", low)
+        step = int(m_num.group(1)) if m_num else 10
+        return Intent("adjust_volume", {"delta": -step}, f"Decrease volume by {step}%")
+
+    # Brightness
+    m = re.search(r"\b(?:set )?brightness(?: to)?\s+(\d{1,3})\s*%?\b", low)
+    if m:
+        lvl = int(m.group(1))
+        return Intent("set_brightness", {"level": lvl}, f"Set brightness to {lvl}%")
+
+    # Media controls
+    if re.search(r"\b(next track|next song|skip track|skip song|next)\b", low):
+        return Intent("media_control", {"command": "next"}, "Skip to next track")
+    if re.search(r"\b(previous track|previous song|prev track|go back)\b", low):
+        return Intent("media_control", {"command": "previous"}, "Go to previous track")
+    if re.search(r"\b(pause music|pause media|pause)\b", low):
+        return Intent("media_control", {"command": "pause"}, "Pause media")
+    if re.search(r"\b(play music|resume music|resume media|play)\b", low):
+        return Intent("media_control", {"command": "play"}, "Play media")
+    if re.search(r"\b(stop music|stop media)\b", low):
+        return Intent("media_control", {"command": "stop"}, "Stop media")
+
+    # Screenshot
+    if re.search(r"\b(screenshot|screen shot|capture screen)\b", low):
+        return Intent("take_screenshot", {}, "Take a screenshot")
+
+    # Ping
+    m = re.match(r"^ping\s+([a-zA-Z0-9.\-:]+)$", low)
+    if m:
+        host = m.group(1)
+        return Intent("ping_host", {"host": host}, f"Ping {host}")
+
+    # Power actions
+    if re.search(r"\b(lock screen|lock my screen|lock computer|lock)\b", low):
+        return Intent("power_action", {"mode": "lock"}, "Lock the screen")
+    if re.search(r"\b(suspend|sleep|go to sleep)\b", low):
+        return Intent("power_action", {"mode": "sleep"}, "Suspend the system")
+    if re.search(r"\b(reboot|restart)\b", low):
+        return Intent("power_action", {"mode": "reboot"}, "Reboot the system")
+    if re.search(r"\b(shutdown|shut down|power off|turn off computer)\b", low):
+        return Intent("power_action", {"mode": "shutdown"}, "Shut down the system")
+
+    # File operations
+    m = re.match(r"^(?:create|make)(?: a)?(?: new)? (?:folder|directory)(?: called| named)?\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        folder = _resolve_folder(m.group(1))
+        return Intent("create_folder", {"path": folder}, f"Create folder {folder}")
+
+    m = re.match(r"^(?:list|show)(?: files)?(?: in)?\s*(.*)$", raw, re.IGNORECASE)
+    if m:
+        tail = m.group(1).strip()
+        directory = _resolve_folder(tail) if tail else "~"
+        return Intent("list_files", {"directory": directory}, f"List files in {directory}")
+
+    m = re.match(r"^(?:find|search for|locate)(?: file| files)?\s+(.+?)(?:\s+in\s+(.+))?$", raw, re.IGNORECASE)
+    if m:
+        query = m.group(1).strip()
+        directory = _resolve_folder(m.group(2)) if m.group(2) else "~"
+        return Intent("find_files", {"query": query, "directory": directory}, f"Find '{query}' in {directory}")
+
+    # Open folder or app
+    m = re.match(r"^(?:open|launch|start)\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        target = m.group(1).strip()
+        target_low = target.lower()
+        if target_low in KNOWN_FOLDERS or target_low.startswith(("/", "~", "./")):
+            path = _resolve_folder(target)
+            return Intent("open_path", {"path": path}, f"Open {path}")
+        return Intent("open_app", {"app": target}, f"Launch {target}")
+
+    return None
+
+
+SYSTEM_PROMPT = (
+    "You are a Kali Linux voice assistant command router. "
+    "Convert the user's request into a single JSON object with keys: "
+    '"action", "args", "description". '
+    "Allowed actions: system_status, network_info, battery_status, tell_time, "
+    "open_app (app), open_path (path), list_files (directory), find_files (query, directory), "
+    "create_folder (path), set_volume (level), adjust_volume (delta), mute_volume (mute), "
+    "set_brightness (level), media_control (command), take_screenshot, ping_host (host), "
+    "power_action (mode: lock|sleep|reboot|shutdown), run_shell (command), help. "
+    "Respond ONLY with valid JSON, no markdown fences."
+)
+
+
+def _extract_json(text: str) -> dict | None:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = re.sub(r"^```(?:json)?\s*|\s*```$", "", stripped, flags=re.IGNORECASE | re.DOTALL).strip()
+    try:
+        obj = json.loads(stripped)
+        return obj if isinstance(obj, dict) else None
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", stripped, re.DOTALL)
+        if m:
+            try:
+                obj = json.loads(m.group(0))
+                return obj if isinstance(obj, dict) else None
+            except json.JSONDecodeError:
+                return None
+    return None
+
+
+class CommandRouter:
+    """Routes user utterances to structured Intent objects."""
+
+    def __init__(self, config: Config) -> None:
+        self.config = config
+
+    def route(self, text: str) -> Intent | None:
+        intent = parse_offline(text)
+        if intent is not None:
+            return intent
+
+        backend = self.config.llm_backend.lower()
+        if backend == "ollama":
+            return self._route_ollama(text)
+        if backend == "gemini" and self.config.gemini_api_key:
+            return self._route_gemini(text)
+        return None
+
+    def _route_ollama(self, text: str) -> Intent | None:
+        payload = json.dumps(
+            {
+                "model": self.config.ollama_model,
+                "prompt": f"{SYSTEM_PROMPT}\n\nUser: {text}",
+                "stream": False,
+                "format": "json",
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            self.config.ollama_url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                parsed = _extract_json(data.get("response", ""))
+                if parsed and parsed.get("action"):
+                    return Intent(
+                        action=str(parsed["action"]),
+                        args=parsed.get("args") or {},
+                        description=str(parsed.get("description") or text),
+                        confidence=0.85,
+                    )
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+            return None
+        return None
+
+    def _route_gemini(self, text: str) -> Intent | None:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self.config.gemini_model}:generateContent?key={self.config.gemini_api_key}"
+        )
+        payload = json.dumps(
+            {
+                "contents": [
+                    {
+                        "parts": [{"text": f"{SYSTEM_PROMPT}\n\nUser: {text}"}],
+                    }
+                ]
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                candidates = data.get("candidates") or []
+                if not candidates:
+                    return None
+                parts = candidates[0].get("content", {}).get("parts") or []
+                if not parts:
+                    return None
+                parsed = _extract_json(parts[0].get("text", ""))
+                if parsed and parsed.get("action"):
+                    return Intent(
+                        action=str(parsed["action"]),
+                        args=parsed.get("args") or {},
+                        description=str(parsed.get("description") or text),
+                        confidence=0.9,
+                    )
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError):
+            return None
+        return None
