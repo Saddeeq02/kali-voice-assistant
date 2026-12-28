@@ -109,6 +109,51 @@ class TestActionsAndCore(unittest.TestCase):
         self.assertTrue(result.ok)
         self.assertIn("DRY RUN", result.message)
 
+    def test_custom_confirm_fn_blocks_shell(self) -> None:
+        cfg = Config(tts_enabled=False)
+        assistant = VoiceAssistant(cfg)
+        called = False
+
+        def deny(_prompt: str) -> bool:
+            nonlocal called
+            called = True
+            return False
+
+        result = assistant.handle_text("run command whoami", confirm_fn=deny)
+        self.assertTrue(called)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.message, "Cancelled.")
+
+
+class TestWakeWord(unittest.TestCase):
+    def test_wake_word_with_command(self) -> None:
+        from assistant.voice import match_wake_word
+
+        matched, rem = match_wake_word("Hey Kali, open terminal", "hey kali")
+        self.assertTrue(matched)
+        self.assertEqual(rem, "open terminal")
+
+    def test_wake_word_only(self) -> None:
+        from assistant.voice import match_wake_word
+
+        matched, rem = match_wake_word("Hey Kali!", "hey kali")
+        self.assertTrue(matched)
+        self.assertEqual(rem, "")
+
+    def test_wake_word_phonetic_alias(self) -> None:
+        from assistant.voice import match_wake_word
+
+        matched, rem = match_wake_word("Okay Cali, mute audio", "hey kali")
+        self.assertTrue(matched)
+        self.assertEqual(rem, "mute audio")
+
+    def test_non_wake_phrase(self) -> None:
+        from assistant.voice import match_wake_word
+
+        matched, rem = match_wake_word("what is the weather today", "hey kali")
+        self.assertFalse(matched)
+        self.assertEqual(rem, "")
+
 
 if __name__ == "__main__":
     unittest.main()

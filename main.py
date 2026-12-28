@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from assistant.core import VoiceAssistant
@@ -13,13 +14,17 @@ from config import Config
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="kali-voice-assistant",
-        description="Voice-controlled system manager for Kali Linux.",
+        description="Offline-ready voice-controlled system manager for Kali Linux.",
     )
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--gui", action="store_true", help="Launch the desktop GUI (default if DISPLAY is set).")
+    mode.add_argument("--wake", action="store_true", help="Run always-on wake-word listener in terminal ('Hey Kali').")
+    mode.add_argument("--voice", action="store_true", help="Run in push-to-talk voice mode in terminal.")
     mode.add_argument("--text", action="store_true", help="Run in interactive text mode (no microphone required).")
-    mode.add_argument("--voice", action="store_true", help="Run in push-to-talk voice mode (default).")
     mode.add_argument("--once", metavar="COMMAND", help="Execute a single command string and exit.")
 
+    parser.add_argument("--wake-word", help="Custom wake phrase (default: 'hey kali').")
+    parser.add_argument("--whisper-model", choices=["tiny", "base", "small"], help="Local faster-whisper model size.")
     parser.add_argument("--no-tts", action="store_true", help="Disable spoken TTS output.")
     parser.add_argument("--dry-run", action="store_true", help="Print actions without executing them.")
     parser.add_argument("--llm", choices=["offline", "ollama", "gemini"], help="Fallback LLM router backend.")
@@ -30,6 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config = Config()
+    if args.wake_word:
+        config.wake_word = args.wake_word.strip()
+    if args.whisper_model:
+        config.whisper_model = args.whisper_model
     if args.no_tts:
         config.tts_enabled = False
     if args.dry_run:
@@ -49,6 +58,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.text:
         assistant.run_text_loop()
         return 0
+
+    if args.wake:
+        assistant.run_wake_loop()
+        return 0
+
+    if args.voice:
+        assistant.run_voice_loop()
+        return 0
+
+    # Default: launch GUI when a desktop display is available, else CLI voice/text
+    if args.gui or os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            from assistant.gui import launch_gui
+
+            launch_gui(assistant)
+            return 0
+        except Exception as exc:
+            print(f"[Kali] Could not launch GUI ({exc}). Falling back to terminal voice mode.")
+            assistant.run_voice_loop()
+            return 0
 
     assistant.run_voice_loop()
     return 0

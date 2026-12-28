@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
+from typing import Callable
 
 from assistant.actions import ActionResult, KaliActions
 from assistant.router import CommandRouter
 from assistant.safety import confirm_if_needed
-from assistant.voice import VoiceIO
+from assistant.voice import VoiceIO, WakeWordListener
 from config import Config
 
 
@@ -37,7 +39,12 @@ class VoiceAssistant:
         except (EOFError, KeyboardInterrupt):
             return False
 
-    def handle_text(self, text: str) -> ActionResult:
+    def handle_text(
+        self,
+        text: str,
+        *,
+        confirm_fn: Callable[[str], bool] | None = None,
+    ) -> ActionResult:
         cleaned = text.strip()
         if not cleaned:
             return ActionResult(False, "Empty command.")
@@ -47,7 +54,7 @@ class VoiceAssistant:
         if intent is None:
             msg = (
                 f"I didn't understand '{cleaned}'. "
-                "Say 'help' for examples, or enable Ollama/Gemini in config."
+                "Say 'help' for examples, or enable Ollama/Gemini in settings."
             )
             self._log(f"UNMATCHED: {cleaned}")
             return ActionResult(False, msg)
@@ -57,7 +64,7 @@ class VoiceAssistant:
             intent.description or f"{intent.action} {intent.args}",
             intent.args,
             auto_confirm=self.config.auto_confirm,
-            prompt_fn=self._prompt_confirm,
+            prompt_fn=confirm_fn or self._prompt_confirm,
         )
         if not allowed:
             self._log(f"CANCELLED: {intent.action} {intent.args}")
@@ -116,3 +123,44 @@ class VoiceAssistant:
 
             result = self.handle_text(utterance)
             self.voice.speak(result.message)
+
+    def run_wake_loop(self) -> None:
+        if not self.voice.has_microphone_stack():
+            self.voice.speak(
+                "Microphone libraries are missing; falling back to text mode. "
+                "Run `./install_kali.sh` on Kali for wake-word mode."
+            )
+            self.run_text_loop()
+            return
+
+        stop_flag = False
+
+        def on_command(cmd: str) -> None:
+            nonlocal stop_flag
+            print(f"\nYou (voice)> {cmd}")
+            if cmd.lower().strip(".,!? ") in EXIT_WORDS:
+                self.voice.speak("Shutting down wake listener. Goodbye!")
+                stop_flag = True
+                listener.stop()
+                return
+            result = self.handle_text(cmd)
+            self.voice.speak(result.message)
+
+        listener = WakeWordListener(
+            self.voice,
+            on_command=on_command,
+            on_status=lambda s: print(f"[Status] {s}"),
+            on_wake=lambda: print("\n[Wake] Activated!"),
+        )
+        ok, msg = listener.start()
+        self.voice.speak(msg)
+        if not ok:
+            return
+        self.voice.speak(f"Say '{self.config.wake_word}' followed by a command. Press Ctrl+C to stop.")
+        try:
+            while listener.is_running and not stop_flag:
+                time.sleep(0.25)
+        except KeyboardInterrupt:
+            print()
+            listener.stop()
+            self.voice.speak("Wake listener stopped.")
