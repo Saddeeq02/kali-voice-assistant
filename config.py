@@ -35,6 +35,8 @@ class Config:
     wake_word: str = os.getenv("KVA_WAKE_WORD", "hey fox")
     stt_backend: str = os.getenv("KVA_STT_BACKEND", "auto")  # auto|faster-whisper|google|none
     whisper_model: str = os.getenv("KVA_WHISPER_MODEL", "base")
+    language: str = os.getenv("KVA_LANGUAGE", "en")
+    mic_index: int | None = int(os.environ["KVA_MIC_INDEX"]) if os.getenv("KVA_MIC_INDEX") else None
     tts_enabled: bool = os.getenv("KVA_TTS_ENABLED", "true").lower() in ("1", "true", "yes")
     llm_backend: str = os.getenv("KVA_LLM_BACKEND", "offline")  # offline|ollama|gemini
     ollama_url: str = os.getenv("KVA_OLLAMA_URL", "http://localhost:11434/api/generate")

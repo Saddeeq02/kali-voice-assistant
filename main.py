@@ -25,6 +25,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument("--wake-word", help="Custom wake phrase (default: 'hey fox').")
     parser.add_argument("--whisper-model", choices=["tiny", "base", "small"], help="Local faster-whisper model size.")
+    parser.add_argument("--mic", type=int, help="Microphone device index (see --list-mics).")
+    parser.add_argument("--list-mics", action="store_true", help="List detected microphones and exit.")
     parser.add_argument("--no-tts", action="store_true", help="Disable spoken TTS output.")
     parser.add_argument("--dry-run", action="store_true", help="Print actions without executing them.")
     parser.add_argument("--llm", choices=["offline", "ollama", "gemini"], help="Fallback LLM router backend.")
@@ -34,11 +36,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.list_mics:
+        from assistant.voice import list_microphones
+
+        mics = list_microphones()
+        if not mics:
+            print("No microphones detected (or SpeechRecognition/PyAudio not installed).")
+            return 1
+        for idx, name in mics:
+            print(f"[{idx}] {name}")
+        return 0
+
     config = Config()
     if args.wake_word:
         config.wake_word = args.wake_word.strip()
     if args.whisper_model:
         config.whisper_model = args.whisper_model
+    if args.mic is not None:
+        config.mic_index = args.mic
     if args.no_tts:
         config.tts_enabled = False
     if args.dry_run:
