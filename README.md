@@ -38,6 +38,9 @@ To also launch automatically when you log in to Kali:
 # Desktop UI (auto-setup on first run, offline-ready, wake word: "Hey Fox")
 ./start.sh
 
+# Mobile Phone Remote (control Kali from Android/iPhone over Wi-Fi)
+./start.sh --remote
+
 # Hands-free wake-word mode in terminal (strictly offline)
 ./start.sh --wake --stt faster-whisper --llm offline
 
@@ -53,6 +56,13 @@ To also launch automatically when you log in to Kali:
 # Preview without executing
 ./start.sh --once "open wireshark" --dry-run
 ```
+
+### Control from Your Phone (Android & iPhone)
+1. Click **START PHONE REMOTE** inside the desktop HUD — or run `./start.sh --remote` in terminal.
+2. Open the printed URL (e.g. `http://192.168.1.42:8765`) on your phone connected to the same Wi-Fi.
+3. Enter the 6-digit **Pairing PIN**.
+4. Tap **Add to Home Screen** in your browser to install **Fox Mobile Deck** as a standalone app.
+5. Use **TAP TO SPEAK** (phone mic), **Quick Ops**, live telemetry, and dark confirmation modals for high-risk commands.
 
 ## Example Voice Commands
 

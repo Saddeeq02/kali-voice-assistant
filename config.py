@@ -43,6 +43,9 @@ class Config:
     ollama_model: str = os.getenv("KVA_OLLAMA_MODEL", "llama3.2:3b")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     gemini_model: str = os.getenv("KVA_GEMINI_MODEL", "gemini-2.5-flash")
+    remote_host: str = os.getenv("KVA_REMOTE_HOST", "0.0.0.0")
+    remote_port: int = int(os.getenv("KVA_REMOTE_PORT", "8765"))
+    remote_pin: str = os.getenv("KVA_REMOTE_PIN", "")
     dry_run: bool = False
     auto_confirm: bool = False
     log_file: Path = Path(os.getenv("KVA_LOG_FILE", "~/.local/state/kali-voice-assistant.log")).expanduser()

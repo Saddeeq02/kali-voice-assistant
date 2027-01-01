@@ -16,6 +16,8 @@ from pathlib import Path
 from tkinter import scrolledtext, ttk
 
 from assistant.core import VoiceAssistant
+from assistant.mobile import MobileRemoteServer
+from assistant.telemetry import read_system_telemetry as _read_system_telemetry
 from assistant.voice import WakeWordListener, list_microphones
 from config import Config
 
@@ -175,6 +177,10 @@ class KaliAssistantGUI:
             on_command=self._on_voice_command,
             on_status=self._set_status_threadsafe,
             on_wake=self._on_wake_detected,
+        )
+        self.remote_server = MobileRemoteServer(
+            self.assistant,
+            on_event=lambda ev: self._alive and self.root.after(0, lambda e=ev: self._append_event(e)),
         )
 
         self._mic_map: dict[str, int | None] = {"System Default": None}
@@ -537,6 +543,22 @@ class KaliAssistantGUI:
 
         btn_stack = tk.Frame(met_panel, bg=PANEL, padx=10, pady=10)
         btn_stack.pack(side="bottom", fill="x")
+        self.remote_btn = tk.Button(
+            btn_stack,
+            text="START PHONE REMOTE",
+            command=self._toggle_remote,
+            bg=CYAN_DIM,
+            fg=CYAN,
+            activebackground=CYAN,
+            activeforeground="#05131c",
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=CYAN,
+            font=("DejaVu Sans Mono", 8, "bold"),
+            pady=6,
+            cursor="hand2",
+        )
+        self.remote_btn.pack(fill="x", pady=(0, 5))
         tk.Button(
             btn_stack,
             text="PRELOAD OFFLINE MODEL",
@@ -1118,6 +1140,25 @@ class KaliAssistantGUI:
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _toggle_remote(self) -> None:
+        if self.remote_server.is_running:
+            self.remote_server.stop()
+            self.remote_btn.configure(text="START PHONE REMOTE", bg=CYAN_DIM, fg=CYAN, highlightbackground=CYAN)
+            self._append_console("SYSTEM", "Mobile phone remote server stopped.", tag="system")
+            return
+        try:
+            self.remote_server.start_background()
+            self.remote_btn.configure(text="STOP PHONE REMOTE", bg=CRIMSON_DIM, fg=CRIMSON, highlightbackground=CRIMSON)
+            self._append_console(
+                "REMOTE",
+                f"Phone Deck ONLINE -> {self.remote_server.lan_url}\n"
+                f"Pairing PIN: {self.remote_server.pin}\n"
+                f"Open that URL on your phone (same Wi-Fi) and tap 'Add to Home Screen'.",
+                tag="system",
+            )
+        except OSError as exc:
+            self._append_console("WARN", f"Could not start phone remote server: {exc}", tag="warn")
+
     def _test_tts(self) -> None:
         self._sync_settings()
         self.assistant.voice.speak(f"{self.config.assistant_name} audio channel online and ready.")
@@ -1126,6 +1167,8 @@ class KaliAssistantGUI:
         self._alive = False
         if self.wake_listener.is_running:
             self.wake_listener.stop()
+        if self.remote_server.is_running:
+            self.remote_server.stop()
         self.root.destroy()
 
     def run(self) -> None:

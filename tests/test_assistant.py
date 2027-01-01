@@ -169,5 +169,82 @@ class TestWakeWord(unittest.TestCase):
         self.assertEqual(rem, "")
 
 
+class TestMobileRemote(unittest.TestCase):
+    def _req(self, url: str, method: str = "GET", body: dict | None = None, token: str = "") -> tuple[int, str]:
+        import json
+        import urllib.error
+        import urllib.request
+
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, resp.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read().decode("utf-8")
+
+    def test_auth_telemetry_and_confirmation_flow(self) -> None:
+        import json
+        from assistant.mobile import MobileRemoteServer
+
+        cfg = Config(tts_enabled=False, remote_host="127.0.0.1", remote_port=0, remote_pin="246810")
+        assistant = VoiceAssistant(cfg)
+        server = MobileRemoteServer(assistant)
+        _host, port = server.start_background()
+        base = f"http://127.0.0.1:{port}"
+        try:
+            # Public PWA assets
+            code, html = self._req(f"{base}/")
+            self.assertEqual(code, 200)
+            self.assertIn("FOX // MOBILE DECK", html)
+
+            code, manifest_raw = self._req(f"{base}/manifest.json")
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(manifest_raw)["display"], "standalone")
+
+            # Protected endpoint rejects unauthenticated call
+            code, _ = self._req(f"{base}/api/telemetry")
+            self.assertEqual(code, 401)
+
+            # Wrong PIN rejected
+            code, _ = self._req(f"{base}/api/auth", "POST", {"pin": "000000"})
+            self.assertEqual(code, 403)
+
+            # Valid PIN issues token
+            code, auth_raw = self._req(f"{base}/api/auth", "POST", {"pin": "246810"})
+            self.assertEqual(code, 200)
+            token = json.loads(auth_raw)["token"]
+
+            # Telemetry works with token
+            code, tel_raw = self._req(f"{base}/api/telemetry", token=token)
+            self.assertEqual(code, 200)
+            self.assertIn("ram_pct", json.loads(tel_raw))
+
+            # Safe command executes immediately
+            code, cmd_raw = self._req(f"{base}/api/command", "POST", {"command": "what time is it"}, token=token)
+            self.assertEqual(code, 200)
+            self.assertTrue(json.loads(cmd_raw)["ok"])
+
+            # High-risk command requires confirmation and can be cancelled
+            code, risky_raw = self._req(f"{base}/api/command", "POST", {"command": "run command whoami"}, token=token)
+            risky = json.loads(risky_raw)
+            self.assertEqual(code, 200)
+            self.assertTrue(risky["needs_confirmation"])
+
+            code, cancel_raw = self._req(
+                f"{base}/api/confirm",
+                "POST",
+                {"pending_id": risky["pending_id"], "approve": False},
+                token=token,
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(cancel_raw)["message"], "Cancelled.")
+        finally:
+            server.stop()
+
+
 if __name__ == "__main__":
     unittest.main()
