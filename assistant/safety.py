@@ -56,6 +56,7 @@ ACTION_RISK: dict[str, RiskLevel] = {
     "tap_screen": RiskLevel.MEDIUM,
     "type_text": RiskLevel.MEDIUM,
     "open_url": RiskLevel.LOW,
+    "chat_reply": RiskLevel.LOW,
     "make_call": RiskLevel.HIGH,
     "send_sms": RiskLevel.HIGH,
     "whatsapp_message": RiskLevel.HIGH,

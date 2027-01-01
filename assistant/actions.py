@@ -64,6 +64,7 @@ class KaliActions:
             "ping_host": self.ping_host,
             "power_action": self.power_action,
             "run_shell": self.run_shell,
+            "chat_reply": self.chat_reply,
             "help": self.help,
         }
 
@@ -100,6 +101,9 @@ class KaliActions:
             "- 'run command ls -la' (always asks confirmation first)",
         ]
         return ActionResult(True, "\n".join(lines))
+
+    def chat_reply(self, text: str) -> ActionResult:
+        return ActionResult(True, text)
 
     def tell_time(self) -> ActionResult:
         now = dt.datetime.now().strftime("%A, %B %d, %Y at %I:%M %p")

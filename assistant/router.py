@@ -67,6 +67,16 @@ def parse_offline(text: str) -> Intent | None:
     if low in ("help", "what can you do", "commands", "list commands"):
         return Intent("help", {}, "Show available commands")
 
+    # Friendly conversation
+    if re.search(r"\b(how are you|how's it going|how you doing)\b", low):
+        return Intent("chat_reply", {"text": "Doing great and all systems are online! What should we do?"}, "Reply to greeting")
+    if low in ("hi", "hello", "hey", "yo", "good morning", "good afternoon", "good evening"):
+        return Intent("chat_reply", {"text": "Hey! Ready whenever you are."}, "Reply to greeting")
+    if re.search(r"\b(who are you|what is your name|your name)\b", low):
+        return Intent("chat_reply", {"text": "I'm Fox, your voice-controlled system assistant."}, "Introduce assistant")
+    if re.search(r"\b(thank you|thanks|appreciate it)\b", low):
+        return Intent("chat_reply", {"text": "Anytime!"}, "Reply to thanks")
+
     # Time
     if re.search(r"\b(what time|current time|tell me the time|what's the time)\b", low):
         return Intent("tell_time", {}, "Tell the current time")

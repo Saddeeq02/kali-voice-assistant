@@ -264,6 +264,15 @@ class TestAndroidMode(unittest.TestCase):
         self.assertEqual(intent.action, "open_app")
         self.assertEqual(intent.args["app"], "whatsapp")
 
+    def test_conversational_replies(self) -> None:
+        intent = parse_offline("how are you")
+        self.assertIsNotNone(intent)
+        self.assertEqual(intent.action, "chat_reply")
+        cfg = Config(tts_enabled=False)
+        res = VoiceAssistant(cfg).handle_text("how are you")
+        self.assertTrue(res.ok)
+        self.assertIn("systems", res.message.lower())
+
     def test_android_message_and_nav_intents(self) -> None:
         self.assertEqual(parse_offline("read my latest messages").action, "read_messages")
         self.assertEqual(parse_offline("check notifications").action, "read_notifications")
