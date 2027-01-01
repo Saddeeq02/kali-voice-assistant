@@ -101,17 +101,41 @@ class TermuxVoiceIO:
             return None
         if on_status:
             on_status("Listening (Android mic)...")
+        else:
+            print("[Mic] Opening Android speech recognition... speak now.")
         try:
             proc = subprocess.run(
                 ["termux-speech-to-text"],
                 capture_output=True,
                 text=True,
-                timeout=max(10, timeout + 5),
+                timeout=max(12, timeout + 8),
                 check=False,
             )
+            err = (proc.stderr or "").strip()
             text = (proc.stdout or "").strip()
-            return text or None
+            if proc.returncode != 0:
+                msg = f"termux-speech-to-text failed (exit {proc.returncode}): {err or 'unknown error'}"
+                if on_status:
+                    on_status(msg)
+                else:
+                    print(f"[Mic ERROR] {msg}")
+                return None
+            if not text:
+                if err:
+                    print(f"[Mic] {err}")
+                else:
+                    print(
+                        "[Mic] No speech returned. Check: (1) Termux:API app from F-Droid is installed, "
+                        "(2) Microphone permission is ON, (3) Google/Samsung speech service is enabled."
+                    )
+                return None
+            return text
         except subprocess.TimeoutExpired:
+            print(
+                "[Mic TIMEOUT] termux-speech-to-text timed out. "
+                "Make sure the Termux:API companion app (F-Droid) is installed, opened once, and set to Unrestricted battery."
+            )
             return None
-        except OSError:
+        except OSError as exc:
+            print(f"[Mic ERROR] Could not run termux-speech-to-text: {exc}")
             return None
