@@ -258,10 +258,32 @@ class TestAndroidMode(unittest.TestCase):
         self.assertEqual(parse_offline("search google for kali").action, "open_url")
         self.assertEqual(parse_offline("call +2348012345678").action, "make_call")
 
+    def test_android_message_and_nav_intents(self) -> None:
+        self.assertEqual(parse_offline("read my latest messages").action, "read_messages")
+        self.assertEqual(parse_offline("check notifications").action, "read_notifications")
+        sms = parse_offline("send sms 08012345678 saying I am on my way")
+        self.assertEqual(sms.action, "send_sms")
+        self.assertEqual(sms.args["number"], "08012345678")
+        self.assertIn("on my way", sms.args["message"])
+        wa = parse_offline("whatsapp 2348012345678 saying Hello there")
+        self.assertEqual(wa.action, "whatsapp_message")
+        self.assertEqual(parse_offline("read my screen").action, "read_screen")
+        self.assertEqual(parse_offline("go home").args["action"], "home")
+        self.assertEqual(parse_offline("go back").args["action"], "back")
+        self.assertEqual(parse_offline("scroll down").args["action"], "scroll_down")
+        self.assertEqual(parse_offline("tap 540 1200").args, {"x": 540, "y": 1200})
+        self.assertEqual(parse_offline("type hello fox").args["text"], "hello fox")
+
     def test_android_risk_levels(self) -> None:
         self.assertEqual(classify_action("torch", {"on": True}), RiskLevel.LOW)
         self.assertEqual(classify_action("vibrate"), RiskLevel.LOW)
+        self.assertEqual(classify_action("read_messages"), RiskLevel.LOW)
+        self.assertEqual(classify_action("read_screen"), RiskLevel.LOW)
+        self.assertEqual(classify_action("screen_nav", {"action": "home"}), RiskLevel.LOW)
+        self.assertEqual(classify_action("tap_screen", {"x": 1, "y": 2}), RiskLevel.MEDIUM)
         self.assertEqual(classify_action("make_call", {"number": "12345"}), RiskLevel.HIGH)
+        self.assertEqual(classify_action("send_sms", {"number": "12345", "message": "hi"}), RiskLevel.HIGH)
+        self.assertEqual(classify_action("whatsapp_message", {"number": "12345", "message": "hi"}), RiskLevel.HIGH)
 
     def test_android_mode_init_and_help(self) -> None:
         cfg = Config(tts_enabled=False)
@@ -269,12 +291,15 @@ class TestAndroidMode(unittest.TestCase):
         self.assertTrue(assistant.android_mode)
         res = assistant.handle_text("help")
         self.assertTrue(res.ok)
-        self.assertIn("flashlight", res.message.lower())
+        self.assertIn("a52 5g", res.message.lower())
 
-        # Call must ask confirmation
+        # Call & SMS must ask confirmation
         res_call = assistant.handle_text("call 08012345678", confirm_fn=lambda _p: False)
         self.assertFalse(res_call.ok)
         self.assertEqual(res_call.message, "Cancelled.")
+        res_sms = assistant.handle_text("send sms 08012345678 saying hi", confirm_fn=lambda _p: False)
+        self.assertFalse(res_sms.ok)
+        self.assertEqual(res_sms.message, "Cancelled.")
 
 
 if __name__ == "__main__":

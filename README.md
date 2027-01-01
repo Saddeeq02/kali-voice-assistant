@@ -64,11 +64,12 @@ To also launch automatically when you log in to Kali:
 4. Tap **Add to Home Screen** in your browser to install **Fox Mobile Deck** as a standalone app.
 5. Use **TAP TO SPEAK** (phone mic), **Quick Ops**, live telemetry, and dark confirmation modals for high-risk commands.
 
-### Run Fox Directly on Your Android Phone (Termux)
-Fox also runs **natively on Android** to control your phone itself (apps, flashlight, volume, brightness, battery, Wi-Fi, clipboard, notifications, URLs, and calls) using **Termux + Termux:API** from F-Droid:
+### Run Fox Directly on Your Android Phone (Samsung Galaxy A52 5G / Termux)
+Fox runs **natively on Android** using **Termux + Termux:API** from F-Droid (with Samsung One UI app support):
 
 1. Install **Termux** and **Termux:API** from F-Droid (same source for both).
-2. Open Termux and run:
+2. Grant **Termux:API** permissions in **Samsung Settings → Apps → Termux:API** (SMS, Phone, Contacts, Microphone, Notifications / Notification Access).
+3. Open Termux and run:
    ```bash
    pkg install -y git
    git clone https://github.com/Saddeeq02/kali-voice-assistant.git
@@ -76,9 +77,13 @@ Fox also runs **natively on Android** to control your phone itself (apps, flashl
    chmod +x install_termux.sh
    bash install_termux.sh
    ```
-3. Restart Termux and type **`fox`** (or run `python3 main.py --android --voice`).
+4. Restart Termux and type **`fox`** (or run `python3 main.py --android --voice`).
 
-Android commands include: *"turn on flashlight"*, *"open whatsapp"*, *"open youtube"*, *"open camera"*, *"battery status"*, *"wifi info"*, *"volume 60"*, *"brightness 80"*, *"vibrate"*, *"read clipboard"*, *"notify take a break"*, *"search google for ..."*, and *"call 080..."* *(asks confirmation)*.
+**Optional — Unlock Full Screen Reading & Navigation (Home/Back/Scroll/Tap/Type):**
+1. On your Samsung A52 5G: **Settings → Developer options → Wireless debugging** (turn ON).
+2. In Termux: `pkg install -y android-tools`, then `adb pair 127.0.0.1:<pair-port>` and `adb connect 127.0.0.1:<connect-port>`.
+
+Android commands include: *"turn on flashlight"*, *"open whatsapp"*, *"open camera"*, *"open gallery"*, *"read messages"*, *"read notifications"*, *"send sms to 08012345678 saying Hello"* *(asks confirmation)*, *"whatsapp 2348012345678 saying Hi"* *(asks confirmation)*, *"read screen"*, *"go home"*, *"go back"*, *"recent apps"*, *"scroll down"*, *"tap 540 1200"*, *"type hello"*, and *"call 080..."* *(asks confirmation)*.
 
 ## Example Voice Commands
 

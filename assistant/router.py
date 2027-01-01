@@ -98,7 +98,7 @@ def parse_offline(text: str) -> Intent | None:
     # Media controls
     if re.search(r"\b(next track|next song|skip track|skip song|next)\b", low):
         return Intent("media_control", {"command": "next"}, "Skip to next track")
-    if re.search(r"\b(previous track|previous song|prev track|go back)\b", low):
+    if re.search(r"\b(previous track|previous song|prev track)\b", low):
         return Intent("media_control", {"command": "previous"}, "Go to previous track")
     if re.search(r"\b(pause music|pause media|pause)\b", low):
         return Intent("media_control", {"command": "pause"}, "Pause media")
@@ -154,6 +154,52 @@ def parse_offline(text: str) -> Intent | None:
         return Intent("vibrate", {}, "Vibrate phone")
     if re.search(r"\b(read clipboard|what(?:'s| is) (?:on|in) (?:my )?clipboard|paste clipboard)\b", low):
         return Intent("read_clipboard", {}, "Read clipboard")
+
+    # Messages & notifications
+    if re.search(r"\b(read|check|show)(?: my)?(?: latest| recent)? (?:messages|sms|texts)\b", low):
+        return Intent("read_messages", {}, "Read latest SMS messages")
+    if re.search(r"\b(read|check|show)(?: my)? notifications\b", low):
+        return Intent("read_notifications", {}, "Read active notifications")
+
+    m = re.match(r"^(?:send )?(?:sms|text|reply(?: to)?)\s+([+\d\s\-()]{5,})\s+(?:saying|message|with|:)?\s*(.+)$", raw, re.IGNORECASE)
+    if m:
+        num, msg = m.group(1).strip(), m.group(2).strip()
+        return Intent("send_sms", {"number": num, "message": msg}, f"Send SMS to {num}: {msg}")
+
+    m = re.match(r"^(?:whatsapp|message on whatsapp)\s+([+\d\s\-()]{5,})\s+(?:saying|with|:)?\s*(.+)$", raw, re.IGNORECASE)
+    if m:
+        num, msg = m.group(1).strip(), m.group(2).strip()
+        return Intent("whatsapp_message", {"number": num, "message": msg}, f"WhatsApp {num}: {msg}")
+
+    # Screen reading & navigation
+    if re.search(r"\b(read (?:my )?screen|what(?:'s| is) on (?:my )?screen|see (?:my )?screen|scan screen)\b", low):
+        return Intent("read_screen", {}, "Read text visible on screen")
+    if low in ("go home", "home screen", "home"):
+        return Intent("screen_nav", {"action": "home"}, "Go to home screen")
+    if low in ("go back", "back"):
+        return Intent("screen_nav", {"action": "back"}, "Navigate back")
+    if re.search(r"\b(recent apps|recents|app switcher)\b", low):
+        return Intent("screen_nav", {"action": "recents"}, "Open recent apps")
+    if re.search(r"\b(open notifications|show notifications|pull down notifications)\b", low):
+        return Intent("screen_nav", {"action": "notifications"}, "Open notification shade")
+    if re.search(r"\b(quick settings|control center)\b", low):
+        return Intent("screen_nav", {"action": "quick_settings"}, "Open quick settings")
+    if re.search(r"\b(scroll down|swipe up)\b", low):
+        return Intent("screen_nav", {"action": "scroll_down"}, "Scroll down")
+    if re.search(r"\b(scroll up|swipe down)\b", low):
+        return Intent("screen_nav", {"action": "scroll_up"}, "Scroll up")
+    if re.search(r"\b(swipe left)\b", low):
+        return Intent("screen_nav", {"action": "swipe_left"}, "Swipe left")
+    if re.search(r"\b(swipe right)\b", low):
+        return Intent("screen_nav", {"action": "swipe_right"}, "Swipe right")
+    m = re.match(r"^tap\s+(\d+)\s*[,\s]\s*(\d+)$", low)
+    if m:
+        return Intent("tap_screen", {"x": int(m.group(1)), "y": int(m.group(2))}, f"Tap ({m.group(1)}, {m.group(2)})")
+    m = re.match(r"^type\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        txt = m.group(1).strip()
+        return Intent("type_text", {"text": txt}, f"Type '{txt}'")
+
     m = re.match(r"^(?:notify|notification|remind me)\s+(.+)$", raw, re.IGNORECASE)
     if m:
         msg = m.group(1).strip()
