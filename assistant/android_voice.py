@@ -66,9 +66,14 @@ class TermuxVoiceIO:
         if not spoken:
             return
         try:
+            # Prefer exact PC voice (espeak-ng en-us+f3) if installed inside Termux
+            if shutil.which("espeak-ng"):
+                cmd = ["espeak-ng", "-v", "en-us+f3", "-s", "148", "-p", "48", "-a", "150", spoken]
+            else:
+                cmd = ["termux-tts-speak", "-r", "0.90", "-p", "0.96", spoken]
             if wait:
                 subprocess.run(
-                    ["termux-tts-speak", "-r", "1.0", spoken],
+                    cmd,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     timeout=20,
@@ -76,7 +81,7 @@ class TermuxVoiceIO:
                 )
             else:
                 subprocess.Popen(
-                    ["termux-tts-speak", "-r", "1.0", spoken],
+                    cmd,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )

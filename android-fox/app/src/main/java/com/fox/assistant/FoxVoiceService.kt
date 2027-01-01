@@ -102,7 +102,25 @@ class FoxVoiceService : Service(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = Locale.US
-            tts?.setSpeechRate(1.02f)
+            // Match PC Fox voice profile (calm, clear ~148 wpm, neutral-warm pitch)
+            tts?.setSpeechRate(0.90f)
+            tts?.setPitch(0.96f)
+            // Prefer an installed US English female voice (mirrors PC en-us+f3)
+            val voices = tts?.voices.orEmpty()
+            val match = voices.firstOrNull { v ->
+                v.locale.language == "en" &&
+                    v.locale.country.equals("US", ignoreCase = true) &&
+                    !v.isNetworkConnectionRequired &&
+                    (v.name.contains("female", ignoreCase = true) ||
+                        v.name.contains("sfg", ignoreCase = true) ||
+                        v.name.contains("tpf", ignoreCase = true) ||
+                        v.name.contains("f3", ignoreCase = true))
+            } ?: voices.firstOrNull { v ->
+                v.locale.language == "en" && !v.isNetworkConnectionRequired
+            }
+            if (match != null) {
+                tts?.voice = match
+            }
             ttsReady = true
         }
     }
