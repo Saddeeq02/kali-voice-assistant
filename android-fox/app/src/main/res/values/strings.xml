@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fox HUD</string>
+    <string name="accessibility_label">Fox Screen Navigator</string>
+    <string name="accessibility_desc">Allows Fox Voice Assistant to read visible screen text, navigate (Home, Back, Recents, Scroll), and tap buttons by voice.</string>
+</resources>
