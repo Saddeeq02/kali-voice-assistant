@@ -85,10 +85,11 @@ Fox runs **natively on Android** using **Termux + Termux:API** from F-Droid (wit
 
 Android commands include: *"turn on flashlight"*, *"open whatsapp"*, *"open camera"*, *"open gallery"*, *"read messages"*, *"read notifications"*, *"send sms to 08012345678 saying Hello"* *(asks confirmation)*, *"whatsapp 2348012345678 saying Hi"* *(asks confirmation)*, *"read screen"*, *"go home"*, *"go back"*, *"recent apps"*, *"scroll down"*, *"tap 540 1200"*, *"type hello"*, and *"call 080..."* *(asks confirmation)*.
 
-### Native Kotlin Android App (`android-fox/`)
-For always-on **`"Hey Fox"`** wake word, the **minimalist draggable floating mic pill** (`SYSTEM_ALERT_WINDOW`), and native **`AccessibilityService`** screen navigation (no Wireless Debugging needed):
-- Open the **Actions** tab on GitHub → **Build Fox Android APK** → download **`FoxAssistant-debug-apk`**.
-- Install the APK on your Samsung Galaxy A52 5G, open **Fox HUD**, and tap **GRANT** for **Microphone**, **Floating Mic (Overlay)**, and **Screen Nav (Accessibility)**.
+### Native Kotlin Android App & Fox Launcher (`android-fox/`)
+Includes always-on **`"Hey Fox"`** wake word, the **minimalist draggable floating mic pill** (`SYSTEM_ALERT_WINDOW`), native **`AccessibilityService`** screen navigation (no Wireless Debugging needed), and **`FoxLauncherActivity`** (minimalist dark tactical home screen with clock/battery telemetry, pinned apps, searchable app drawer, and `fox ❯` command bar):
+- **Build APK:** Open `android-fox/` in **Android Studio** → **Build → Build Bundle(s) / APK(s) → Build APK(s)** *(or via GitHub Actions once Actions billing is active)*.
+- Install on your Samsung Galaxy A52 5G, open **Fox HUD**, and tap **GRANT** for **Microphone**, **Floating Mic (Overlay)**, and **Screen Nav (Accessibility)**.
+- Tap **SET DEFAULT HOME** (or **Settings → Apps → Choose default apps → Home app → Fox Launcher**).
 - Tap **START FOX CORE**.
 
 ## Example Voice Commands

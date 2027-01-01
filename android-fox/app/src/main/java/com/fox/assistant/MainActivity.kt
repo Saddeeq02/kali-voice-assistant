@@ -166,6 +166,30 @@ class MainActivity : Activity() {
         permA11yLbl = permRow(permsCard, "SCREEN NAV (ACCESSIBILITY)") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        val launcherRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(2))
+        }
+        launcherRow.addView(Button(this).apply {
+            text = "OPEN FOX LAUNCHER"
+            setTextColor(cyan)
+            textSize = 10f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            background = cardBg(stroke = border, fill = panelAlt, radius = 6)
+            layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(6) }
+            setOnClickListener { startActivity(Intent(this@MainActivity, FoxLauncherActivity::class.java)) }
+        })
+        launcherRow.addView(Button(this).apply {
+            text = "SET DEFAULT HOME"
+            setTextColor(textCol)
+            textSize = 10f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            background = cardBg(stroke = border, fill = panelAlt, radius = 6)
+            layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f)
+            setOnClickListener { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+        })
+        permsCard.addView(launcherRow)
         root.addView(permsCard)
 
         // Control buttons
