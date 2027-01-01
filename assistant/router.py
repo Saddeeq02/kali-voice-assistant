@@ -145,11 +145,37 @@ def parse_offline(text: str) -> Intent | None:
         directory = _resolve_folder(m.group(2)) if m.group(2) else "~"
         return Intent("find_files", {"query": query, "directory": directory}, f"Find '{query}' in {directory}")
 
-    # Open folder or app
+    # Android / Termux intents
+    if re.search(r"\b(turn on (?:the )?(?:flashlight|torch)|(?:flashlight|torch) on|light on)\b", low):
+        return Intent("torch", {"on": True}, "Turn on flashlight")
+    if re.search(r"\b(turn off (?:the )?(?:flashlight|torch)|(?:flashlight|torch) off|light off)\b", low):
+        return Intent("torch", {"on": False}, "Turn off flashlight")
+    if re.search(r"\b(vibrate|buzz)\b", low):
+        return Intent("vibrate", {}, "Vibrate phone")
+    if re.search(r"\b(read clipboard|what(?:'s| is) (?:on|in) (?:my )?clipboard|paste clipboard)\b", low):
+        return Intent("read_clipboard", {}, "Read clipboard")
+    m = re.match(r"^(?:notify|notification|remind me)\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        msg = m.group(1).strip()
+        return Intent("notify", {"message": msg}, f"Send notification: {msg}")
+    m = re.match(r"^(?:search(?: google)? for|google)\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        from urllib.parse import quote_plus
+
+        q = m.group(1).strip()
+        return Intent("open_url", {"url": f"https://www.google.com/search?q={quote_plus(q)}"}, f"Search Google for '{q}'")
+    m = re.match(r"^call\s+([+\d\s\-()]{5,})$", raw, re.IGNORECASE)
+    if m:
+        num = m.group(1).strip()
+        return Intent("make_call", {"number": num}, f"Call {num}")
+
+    # Open folder, URL, or app
     m = re.match(r"^(?:open|launch|start)\s+(.+)$", raw, re.IGNORECASE)
     if m:
         target = m.group(1).strip()
         target_low = target.lower()
+        if target_low.startswith(("http://", "https://")) or re.match(r"^[a-z0-9\-]+\.(com|org|net|io|ng|dev|ai)(/.*)?$", target_low):
+            return Intent("open_url", {"url": target}, f"Open URL {target}")
         if target_low in KNOWN_FOLDERS or target_low.startswith(("/", "~", "./")):
             path = _resolve_folder(target)
             return Intent("open_path", {"path": path}, f"Open {path}")

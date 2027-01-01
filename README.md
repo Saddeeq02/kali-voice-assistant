@@ -64,6 +64,22 @@ To also launch automatically when you log in to Kali:
 4. Tap **Add to Home Screen** in your browser to install **Fox Mobile Deck** as a standalone app.
 5. Use **TAP TO SPEAK** (phone mic), **Quick Ops**, live telemetry, and dark confirmation modals for high-risk commands.
 
+### Run Fox Directly on Your Android Phone (Termux)
+Fox also runs **natively on Android** to control your phone itself (apps, flashlight, volume, brightness, battery, Wi-Fi, clipboard, notifications, URLs, and calls) using **Termux + Termux:API** from F-Droid:
+
+1. Install **Termux** and **Termux:API** from F-Droid (same source for both).
+2. Open Termux and run:
+   ```bash
+   pkg install -y git
+   git clone https://github.com/Saddeeq02/kali-voice-assistant.git
+   cd kali-voice-assistant
+   chmod +x install_termux.sh
+   bash install_termux.sh
+   ```
+3. Restart Termux and type **`fox`** (or run `python3 main.py --android --voice`).
+
+Android commands include: *"turn on flashlight"*, *"open whatsapp"*, *"open youtube"*, *"open camera"*, *"battery status"*, *"wifi info"*, *"volume 60"*, *"brightness 80"*, *"vibrate"*, *"read clipboard"*, *"notify take a break"*, *"search google for ..."*, and *"call 080..."* *(asks confirmation)*.
+
 ## Example Voice Commands
 
 - `"Hey Fox, system status"` / `"check ram and disk"`

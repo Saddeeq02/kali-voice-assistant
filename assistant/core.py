@@ -17,11 +17,19 @@ EXIT_WORDS = {"exit", "quit", "bye", "goodbye", "stop assistant"}
 
 
 class VoiceAssistant:
-    def __init__(self, config: Config) -> None:
+    def __init__(self, config: Config, *, android_mode: bool | None = None) -> None:
+        from assistant.android_actions import AndroidActions, is_termux
+        from assistant.android_voice import TermuxVoiceIO
+
         self.config = config
-        self.actions = KaliActions(config)
+        self.android_mode = is_termux() if android_mode is None else android_mode
+        if self.android_mode:
+            self.actions = AndroidActions(config)
+            self.voice = TermuxVoiceIO(config)
+        else:
+            self.actions = KaliActions(config)
+            self.voice = VoiceIO(config)
         self.router = CommandRouter(config)
-        self.voice = VoiceIO(config)
 
     def _log(self, text: str) -> None:
         try:

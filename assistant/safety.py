@@ -45,6 +45,12 @@ ACTION_RISK: dict[str, RiskLevel] = {
     "help": RiskLevel.LOW,
     "create_folder": RiskLevel.MEDIUM,
     "ping_host": RiskLevel.MEDIUM,
+    "torch": RiskLevel.LOW,
+    "vibrate": RiskLevel.LOW,
+    "notify": RiskLevel.LOW,
+    "read_clipboard": RiskLevel.LOW,
+    "open_url": RiskLevel.LOW,
+    "make_call": RiskLevel.HIGH,
     "power_action": RiskLevel.HIGH,
     "run_shell": RiskLevel.HIGH,
 }

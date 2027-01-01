@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument("--port", type=int, help="Port for --remote mobile server (default: 8765).")
     parser.add_argument("--pin", help="Pairing PIN for --remote mobile server (default: random 6-digit).")
+    parser.add_argument("--android", action="store_true", help="Force Android/Termux mode (auto-detected in Termux).")
     parser.add_argument("--wake-word", help="Custom wake phrase (default: 'hey fox').")
     parser.add_argument("--whisper-model", choices=["tiny", "base", "small"], help="Local faster-whisper model size.")
     parser.add_argument("--mic", type=int, help="Microphone device index (see --list-mics).")
@@ -70,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.stt:
         config.stt_backend = args.stt
 
-    assistant = VoiceAssistant(config)
+    assistant = VoiceAssistant(config, android_mode=True if args.android else None)
 
     if args.once:
         result = assistant.handle_text(args.once)
@@ -100,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         assistant.run_wake_loop()
         return 0
 
-    if args.voice:
+    if args.voice or assistant.android_mode:
         assistant.run_voice_loop()
         return 0
 
@@ -112,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
             launch_gui(assistant)
             return 0
         except Exception as exc:
-            print(f"[Kali] Could not launch GUI ({exc}). Falling back to terminal voice mode.")
+            print(f"[Fox] Could not launch GUI ({exc}). Falling back to terminal voice mode.")
             assistant.run_voice_loop()
             return 0
 

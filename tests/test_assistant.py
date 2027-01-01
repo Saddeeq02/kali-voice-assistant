@@ -246,5 +246,36 @@ class TestMobileRemote(unittest.TestCase):
             server.stop()
 
 
+class TestAndroidMode(unittest.TestCase):
+    def test_android_intents(self) -> None:
+        self.assertEqual(parse_offline("turn on flashlight").action, "torch")
+        self.assertTrue(parse_offline("turn on flashlight").args["on"])
+        self.assertFalse(parse_offline("flashlight off").args["on"])
+        self.assertEqual(parse_offline("vibrate").action, "vibrate")
+        self.assertEqual(parse_offline("read clipboard").action, "read_clipboard")
+        self.assertEqual(parse_offline("notify hello world").args["message"], "hello world")
+        self.assertEqual(parse_offline("open youtube.com").action, "open_url")
+        self.assertEqual(parse_offline("search google for kali").action, "open_url")
+        self.assertEqual(parse_offline("call +2348012345678").action, "make_call")
+
+    def test_android_risk_levels(self) -> None:
+        self.assertEqual(classify_action("torch", {"on": True}), RiskLevel.LOW)
+        self.assertEqual(classify_action("vibrate"), RiskLevel.LOW)
+        self.assertEqual(classify_action("make_call", {"number": "12345"}), RiskLevel.HIGH)
+
+    def test_android_mode_init_and_help(self) -> None:
+        cfg = Config(tts_enabled=False)
+        assistant = VoiceAssistant(cfg, android_mode=True)
+        self.assertTrue(assistant.android_mode)
+        res = assistant.handle_text("help")
+        self.assertTrue(res.ok)
+        self.assertIn("flashlight", res.message.lower())
+
+        # Call must ask confirmation
+        res_call = assistant.handle_text("call 08012345678", confirm_fn=lambda _p: False)
+        self.assertFalse(res_call.ok)
+        self.assertEqual(res_call.message, "Cancelled.")
+
+
 if __name__ == "__main__":
     unittest.main()
