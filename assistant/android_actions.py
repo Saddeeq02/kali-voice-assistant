@@ -391,18 +391,49 @@ class AndroidActions(KaliActions):
                 return ActionResult(True, f"Opened {target}.")
         return ActionResult(False, "Neither `termux-open-url` nor `am` is available.")
 
+    def _resolve_launcher_component(self, pkg: str) -> str | None:
+        """Ask Android PackageManager for the exact MAIN/LAUNCHER component of ``pkg``."""
+        if not shutil.which("cmd"):
+            return None
+        proc = _run(["cmd", "package", "resolve-activity", "--brief", pkg])
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return None
+        lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip() and "/" in ln]
+        return lines[-1] if lines else None
+
     def open_app(self, app: str) -> ActionResult:
-        key = app.strip().lower()
+        key = re.sub(r"^(?:the|my|app)\s+", "", app.strip().lower()).strip()
+        key = re.sub(r"\s+app$", "", key).strip()
         packages = ANDROID_APP_PACKAGES.get(key, [])
+        known_activities = {
+            "com.whatsapp": ["com.whatsapp/com.whatsapp.Main", "com.whatsapp/com.whatsapp.HomeActivity"],
+            "com.whatsapp.w4b": ["com.whatsapp.w4b/com.whatsapp.Main"],
+        }
         for pkg in packages:
+            if shutil.which("am"):
+                component = self._resolve_launcher_component(pkg)
+                candidates = ([component] if component else []) + known_activities.get(pkg, [])
+                for comp in candidates:
+                    proc = _run([
+                        "am", "start",
+                        "-a", "android.intent.action.MAIN",
+                        "-c", "android.intent.category.LAUNCHER",
+                        "-n", comp,
+                    ])
+                    if proc.returncode == 0:
+                        return ActionResult(True, f"Opened {key}.")
+                proc = _run([
+                    "am", "start",
+                    "-a", "android.intent.action.MAIN",
+                    "-c", "android.intent.category.LAUNCHER",
+                    "-p", pkg,
+                ])
+                if proc.returncode == 0:
+                    return ActionResult(True, f"Opened {key}.")
             if shutil.which("monkey"):
                 proc = _run(["monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"])
                 if proc.returncode == 0:
-                    return ActionResult(True, f"Opened {app}.")
-            if shutil.which("am"):
-                proc = _run(["am", "start", "--user", "0", "-p", pkg])
-                if proc.returncode == 0:
-                    return ActionResult(True, f"Opened {app}.")
+                    return ActionResult(True, f"Opened {key}.")
         if shutil.which("termux-open") and Path(app).expanduser().exists():
             proc = _run(["termux-open", str(Path(app).expanduser())])
             if proc.returncode == 0:

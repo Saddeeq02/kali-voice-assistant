@@ -34,8 +34,31 @@ class TermuxVoiceIO:
             on_status("Android uses built-in speech engine.")
         return True, "Android uses native Termux speech-to-text (no model download needed)."
 
+    def _show_popup(self, text: str, *, title: str = "FOX") -> None:
+        if not shutil.which("termux-notification"):
+            return
+        body = (text or "").splitlines()[0].strip()[:96]
+        if not body:
+            return
+        try:
+            subprocess.Popen(
+                [
+                    "termux-notification",
+                    "--id", "fox-hud",
+                    "--title", f"[{title.upper()}]",
+                    "--content", f"> {body}",
+                    "--priority", "low",
+                    "--alert-once",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            pass
+
     def speak(self, text: str, *, wait: bool = False) -> None:
         print(f"[{self.config.assistant_name}] {text}")
+        self._show_popup(text, title=f"{self.config.assistant_name} // Status")
         if not self.config.tts_enabled or not self._has_tts:
             return
         spoken = text.splitlines()[0] if "\n" in text else text

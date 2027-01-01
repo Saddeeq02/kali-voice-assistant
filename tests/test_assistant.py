@@ -258,6 +258,12 @@ class TestAndroidMode(unittest.TestCase):
         self.assertEqual(parse_offline("search google for kali").action, "open_url")
         self.assertEqual(parse_offline("call +2348012345678").action, "make_call")
 
+    def test_natural_speech_prefixes(self) -> None:
+        intent = parse_offline("Hey Fox, can you please open whatsapp?")
+        self.assertIsNotNone(intent)
+        self.assertEqual(intent.action, "open_app")
+        self.assertEqual(intent.args["app"], "whatsapp")
+
     def test_android_message_and_nav_intents(self) -> None:
         self.assertEqual(parse_offline("read my latest messages").action, "read_messages")
         self.assertEqual(parse_offline("check notifications").action, "read_notifications")

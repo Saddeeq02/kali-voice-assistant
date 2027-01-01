@@ -18,6 +18,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gui", action="store_true", help="Launch the desktop GUI (default if DISPLAY is set).")
+    mode.add_argument("--ui", action="store_true", help="Launch the Fox dark web UI locally on phone/browser.")
     mode.add_argument("--remote", action="store_true", help="Start the mobile phone remote server (PWA).")
     mode.add_argument("--wake", action="store_true", help="Run always-on wake-word listener in terminal ('Hey Fox').")
     mode.add_argument("--voice", action="store_true", help="Run in push-to-talk voice mode in terminal.")
@@ -77,6 +78,24 @@ def main(argv: list[str] | None = None) -> int:
         result = assistant.handle_text(args.once)
         assistant.voice.speak(result.message)
         return 0 if result.ok else 1
+
+    if args.ui:
+        import shutil
+        import subprocess
+        from assistant.mobile import MobileRemoteServer
+
+        server = MobileRemoteServer(assistant, host="127.0.0.1")
+        url = f"http://127.0.0.1:{server.port}"
+        print(f"[{config.assistant_name}] Local Fox UI running at {url}")
+        print(f"  Pairing PIN: {server.pin}")
+        if shutil.which("termux-open-url"):
+            subprocess.Popen(["termux-open-url", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("  Press Ctrl+C to stop.")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopped local Fox UI.")
+        return 0
 
     if args.remote:
         from assistant.mobile import MobileRemoteServer

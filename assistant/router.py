@@ -47,7 +47,21 @@ def parse_offline(text: str) -> Intent | None:
     raw = text.strip()
     if not raw:
         return None
-    low = re.sub(r"[?!.,]+$", "", raw.lower()).strip()
+    # Strip leading wake words and stacked polite conversational prefixes
+    cleaned = re.sub(
+        r"^(?:(?:hey|ok|okay|hi)\s+(?:fox|kali|cali|folks|vox)|fox)[\s,.:;!?-]+",
+        "",
+        raw,
+        flags=re.IGNORECASE,
+    ).strip()
+    cleaned = re.sub(
+        r"^(?:(?:please|can you|could you|would you|will you|just|go ahead and)\s+)+",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip()
+    raw = re.sub(r"[?!.,]+$", "", cleaned or raw).strip()
+    low = raw.lower()
 
     # Help
     if low in ("help", "what can you do", "commands", "list commands"):
