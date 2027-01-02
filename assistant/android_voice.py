@@ -15,7 +15,10 @@ class TermuxVoiceIO:
     def __init__(self, config: Config) -> None:
         self.config = config
         self._has_stt = shutil.which("termux-speech-to-text") is not None
-        self._has_tts = shutil.which("termux-tts-speak") is not None
+        self._has_tts = any(
+            shutil.which(bin_name) is not None
+            for bin_name in ("piper", "espeak-ng", "espeak", "termux-tts-speak")
+        )
 
     def set_tts_enabled(self, enabled: bool) -> None:
         self.config.tts_enabled = enabled
@@ -66,10 +69,47 @@ class TermuxVoiceIO:
         if not spoken:
             return
         try:
-            # Prefer exact PC voice (espeak-ng en-us+f3) if installed inside Termux
-            if shutil.which("espeak-ng"):
-                cmd = ["espeak-ng", "-v", "en-us+f3", "-s", "148", "-p", "48", "-a", "150", spoken]
+            # 1) Prefer Piper neural TTS if installed + voice model (.onnx) is available
+            piper_bin = shutil.which("piper")
+            piper_model = self._find_piper_model()
+            if piper_bin and piper_model:
+                import os
+                import tempfile
+
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                    wav_path = tmp.name
+                try:
+                    proc = subprocess.run(
+                        [piper_bin, "--model", piper_model, "--output_file", wav_path],
+                        input=spoken,
+                        text=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=20,
+                        check=False,
+                    )
+                    if proc.returncode == 0:
+                        player = shutil.which("termux-media-player")
+                        if player:
+                            subprocess.run([player, "play", wav_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+                            return
+                        aplay = shutil.which("aplay") or shutil.which("play-audio")
+                        if aplay:
+                            subprocess.run([aplay, wav_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+                            return
+                finally:
+                    try:
+                        os.unlink(wav_path)
+                    except OSError:
+                        pass
+
+            # 2) Prefer espeak-ng or espeak (Termux package is named 'espeak')
+            for binary in ("espeak-ng", "espeak"):
+                if shutil.which(binary):
+                    cmd = [binary, "-v", "en-us+f3", "-s", "148", "-p", "48", "-a", "150", spoken]
+                    break
             else:
+                # 3) Fallback to native Android Termux:API TTS tuned to PC rate/pitch
                 cmd = ["termux-tts-speak", "-r", "0.90", "-p", "0.96", spoken]
             if wait:
                 subprocess.run(
@@ -87,6 +127,20 @@ class TermuxVoiceIO:
                 )
         except Exception:
             pass
+
+    def _find_piper_model(self) -> str | None:
+        import os
+        from pathlib import Path
+
+        env_model = os.getenv("KVA_PIPER_MODEL", "").strip()
+        if env_model and Path(env_model).expanduser().exists():
+            return str(Path(env_model).expanduser())
+        piper_dir = Path("~/.local/share/piper").expanduser()
+        if piper_dir.exists():
+            models = sorted(piper_dir.glob("*.onnx"))
+            if models:
+                return str(models[0])
+        return None
 
     def listen_once(
         self,
