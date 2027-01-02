@@ -95,6 +95,9 @@ class Config:
     ollama_model: str = os.getenv("KVA_OLLAMA_MODEL", "qwen2.5:3b")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     gemini_model: str = os.getenv("KVA_GEMINI_MODEL", "gemini-2.5-flash")
+    remote_host: str = os.getenv("KVA_REMOTE_HOST", "0.0.0.0")
+    remote_port: int = int(os.getenv("KVA_REMOTE_PORT", "8765"))
+    remote_pin: str = os.getenv("KVA_REMOTE_PIN", "")
     dry_run: bool = False
     auto_confirm: bool = False
     config_file: Path = CONFIG_FILE

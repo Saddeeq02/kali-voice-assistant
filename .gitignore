@@ -5,3 +5,7 @@ __pycache__/
 .env
 .DS_Store
 logs/
+android-fox/.gradle/
+android-fox/build/
+android-fox/app/build/
+android-fox/local.properties

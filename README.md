@@ -38,6 +38,9 @@ To also launch automatically when you log in to Kali:
 # Desktop UI (auto-setup on first run, offline-ready, wake word: "Hey Fox")
 ./start.sh
 
+# Mobile Phone Remote (control Kali from Android/iPhone over Wi-Fi)
+./start.sh --remote
+
 # Hands-free wake-word mode in terminal (strictly offline)
 ./start.sh --wake --stt faster-whisper --llm offline
 
@@ -53,6 +56,41 @@ To also launch automatically when you log in to Kali:
 # Preview without executing
 ./start.sh --once "open wireshark" --dry-run
 ```
+
+### Control from Your Phone (Android & iPhone)
+1. Click **START PHONE REMOTE** inside the desktop HUD — or run `./start.sh --remote` in terminal.
+2. Open the printed URL (e.g. `http://192.168.1.42:8765`) on your phone connected to the same Wi-Fi.
+3. Enter the 6-digit **Pairing PIN**.
+4. Tap **Add to Home Screen** in your browser to install **Fox Mobile Deck** as a standalone app.
+5. Use **TAP TO SPEAK** (phone mic), **Quick Ops**, live telemetry, and dark confirmation modals for high-risk commands.
+
+### Run Fox Directly on Your Android Phone (Samsung Galaxy A52 5G / Termux)
+Fox runs **natively on Android** using **Termux + Termux:API** from F-Droid (with Samsung One UI app support):
+
+1. Install **Termux** and **Termux:API** from F-Droid (same source for both).
+2. Grant **Termux:API** permissions in **Samsung Settings → Apps → Termux:API** (SMS, Phone, Contacts, Microphone, Notifications / Notification Access).
+3. Open Termux and run:
+   ```bash
+   pkg install -y git
+   git clone https://github.com/Saddeeq02/kali-voice-assistant.git
+   cd kali-voice-assistant
+   chmod +x install_termux.sh
+   bash install_termux.sh
+   ```
+4. Restart Termux and type **`fox`** (or run `python3 main.py --android --voice`).
+
+**Optional — Unlock Full Screen Reading & Navigation (Home/Back/Scroll/Tap/Type):**
+1. On your Samsung A52 5G: **Settings → Developer options → Wireless debugging** (turn ON).
+2. In Termux: `pkg install -y android-tools`, then `adb pair 127.0.0.1:<pair-port>` and `adb connect 127.0.0.1:<connect-port>`.
+
+Android commands include: *"turn on flashlight"*, *"open whatsapp"*, *"open camera"*, *"open gallery"*, *"read messages"*, *"read notifications"*, *"send sms to 08012345678 saying Hello"* *(asks confirmation)*, *"whatsapp 2348012345678 saying Hi"* *(asks confirmation)*, *"read screen"*, *"go home"*, *"go back"*, *"recent apps"*, *"scroll down"*, *"tap 540 1200"*, *"type hello"*, and *"call 080..."* *(asks confirmation)*.
+
+### Native Kotlin Android App & Fox Launcher (`android-fox/`)
+Includes always-on **`"Hey Fox"`** wake word, the **minimalist draggable floating mic pill** (`SYSTEM_ALERT_WINDOW`), native **`AccessibilityService`** screen navigation (no Wireless Debugging needed), and **`FoxLauncherActivity`** (minimalist dark tactical home screen with clock/battery telemetry, pinned apps, searchable app drawer, and `fox ❯` command bar):
+- **Build APK:** Open `android-fox/` in **Android Studio** → **Build → Build Bundle(s) / APK(s) → Build APK(s)** *(or via GitHub Actions once Actions billing is active)*.
+- Install on your Samsung Galaxy A52 5G, open **Fox HUD**, and tap **GRANT** for **Microphone**, **Floating Mic (Overlay)**, and **Screen Nav (Accessibility)**.
+- Tap **SET DEFAULT HOME** (or **Settings → Apps → Choose default apps → Home app → Fox Launcher**).
+- Tap **START FOX CORE**.
 
 ## Example Voice Commands
 

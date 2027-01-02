@@ -261,6 +261,7 @@ class KaliActions:
             "mute_notifications": self.mute_notifications,
             "unmute_notifications": self.unmute_notifications,
             "answer": self.answer,
+            "chat_reply": self.chat_reply,
             "help": self.help,
         }
 
@@ -343,6 +344,9 @@ class KaliActions:
         if not cleaned:
             return ActionResult(True, "Right here and listening, sir.")
         return ActionResult(True, cleaned)
+
+    def chat_reply(self, text: str = "") -> ActionResult:
+        return self.answer(text)
 
     def tell_time(self) -> ActionResult:
         now = dt.datetime.now().strftime("%A, %B %d, %Y at %I:%M %p")

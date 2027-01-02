@@ -732,7 +732,7 @@ class TestWakeWord(unittest.TestCase):
         # 4) Conversational 'how are you doing' returns natural greeting, NOT system_status
         greet = parse_offline("how are you doing")
         self.assertIsNotNone(greet)
-        self.assertEqual(greet.action, "answer")
+        self.assertIn(greet.action, ("answer", "chat_reply"))
         self.assertIn("sir", greet.args["text"].lower())
 
         mute_cmd = parse_offline("mute notifications from Instagram")
@@ -903,6 +903,160 @@ class TestWakeWord(unittest.TestCase):
             self.assertIsNotNone(fixed_ans)
             self.assertEqual(fixed_ans.args["text"], "Standing by, sir.")
             self.assertTrue(act.answer().ok)
+
+
+class TestMobileRemote(unittest.TestCase):
+    def _req(self, url: str, method: str = "GET", body: dict | None = None, token: str = "") -> tuple[int, str]:
+        import json
+        import urllib.error
+        import urllib.request
+
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, resp.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read().decode("utf-8")
+
+    def test_auth_telemetry_and_confirmation_flow(self) -> None:
+        import json
+        from assistant.mobile import MobileRemoteServer
+
+        cfg = Config(tts_enabled=False, remote_host="127.0.0.1", remote_port=0, remote_pin="246810")
+        assistant = VoiceAssistant(cfg)
+        server = MobileRemoteServer(assistant)
+        _host, port = server.start_background()
+        base = f"http://127.0.0.1:{port}"
+        try:
+            # Public PWA assets
+            code, html = self._req(f"{base}/")
+            self.assertEqual(code, 200)
+            self.assertIn("FOX // MOBILE DECK", html)
+
+            code, manifest_raw = self._req(f"{base}/manifest.json")
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(manifest_raw)["display"], "standalone")
+
+            # Protected endpoint rejects unauthenticated call
+            code, _ = self._req(f"{base}/api/telemetry")
+            self.assertEqual(code, 401)
+
+            # Wrong PIN rejected
+            code, _ = self._req(f"{base}/api/auth", "POST", {"pin": "000000"})
+            self.assertEqual(code, 403)
+
+            # Valid PIN issues token
+            code, auth_raw = self._req(f"{base}/api/auth", "POST", {"pin": "246810"})
+            self.assertEqual(code, 200)
+            token = json.loads(auth_raw)["token"]
+
+            # Telemetry works with token
+            code, tel_raw = self._req(f"{base}/api/telemetry", token=token)
+            self.assertEqual(code, 200)
+            self.assertIn("ram_pct", json.loads(tel_raw))
+
+            # Safe command executes immediately
+            code, cmd_raw = self._req(f"{base}/api/command", "POST", {"command": "what time is it"}, token=token)
+            self.assertEqual(code, 200)
+            self.assertTrue(json.loads(cmd_raw)["ok"])
+
+            # High-risk command requires confirmation and can be cancelled
+            code, risky_raw = self._req(
+                f"{base}/api/command",
+                "POST",
+                {"command": "run command touch /tmp/fox_mobile_confirm_test"},
+                token=token,
+            )
+            risky = json.loads(risky_raw)
+            self.assertEqual(code, 200)
+            self.assertTrue(risky["needs_confirmation"])
+
+            code, cancel_raw = self._req(
+                f"{base}/api/confirm",
+                "POST",
+                {"pending_id": risky["pending_id"], "approve": False},
+                token=token,
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(cancel_raw)["message"], "Cancelled.")
+        finally:
+            server.stop()
+
+
+class TestAndroidMode(unittest.TestCase):
+    def test_android_intents(self) -> None:
+        self.assertEqual(parse_offline("turn on flashlight").action, "torch")
+        self.assertTrue(parse_offline("turn on flashlight").args["on"])
+        self.assertFalse(parse_offline("flashlight off").args["on"])
+        self.assertEqual(parse_offline("vibrate").action, "vibrate")
+        self.assertEqual(parse_offline("read clipboard").action, "read_clipboard")
+        self.assertEqual(parse_offline("notify hello world").args["message"], "hello world")
+        self.assertEqual(parse_offline("open youtube.com").action, "open_url")
+        self.assertIn(parse_offline("search google for kali").action, ("open_url", "web_search"))
+        self.assertEqual(parse_offline("call +2348012345678").action, "make_call")
+
+    def test_natural_speech_prefixes(self) -> None:
+        intent = parse_offline("Hey Fox, can you please open whatsapp?")
+        self.assertIsNotNone(intent)
+        self.assertIn(intent.action, ("open_app", "open_whatsapp"))
+
+    def test_conversational_replies(self) -> None:
+        intent = parse_offline("how are you")
+        self.assertIsNotNone(intent)
+        self.assertEqual(intent.action, "chat_reply")
+        cfg = Config(tts_enabled=False)
+        res = VoiceAssistant(cfg).handle_text("how are you")
+        self.assertTrue(res.ok)
+        self.assertIn("systems", res.message.lower())
+
+    def test_android_message_and_nav_intents(self) -> None:
+        self.assertEqual(parse_offline("read my latest messages").action, "read_messages")
+        self.assertEqual(parse_offline("check notifications").action, "read_notifications")
+        sms = parse_offline("send sms 08012345678 saying I am on my way")
+        self.assertEqual(sms.action, "send_sms")
+        self.assertEqual(sms.args["number"], "08012345678")
+        self.assertIn("on my way", sms.args["message"])
+        wa = parse_offline("whatsapp 2348012345678 saying Hello there")
+        self.assertEqual(wa.action, "whatsapp_message")
+        self.assertIn(parse_offline("read my screen").action, ("see_screen", "read_screen"))
+        self.assertEqual(parse_offline("go home").args["action"], "home")
+        back_res = parse_offline("go back")
+        self.assertIn(back_res.action, ("press_key", "screen_nav"))
+        scroll_res = parse_offline("scroll down")
+        self.assertIn(scroll_res.action, ("scroll_screen", "screen_nav"))
+        self.assertEqual(parse_offline("tap 540 1200").args, {"x": 540, "y": 1200})
+        self.assertEqual(parse_offline("type hello fox").args["text"], "hello fox")
+
+    def test_android_risk_levels(self) -> None:
+        self.assertEqual(classify_action("torch", {"on": True}), RiskLevel.LOW)
+        self.assertEqual(classify_action("vibrate"), RiskLevel.LOW)
+        self.assertEqual(classify_action("read_messages"), RiskLevel.LOW)
+        self.assertEqual(classify_action("read_screen"), RiskLevel.LOW)
+        self.assertEqual(classify_action("screen_nav", {"action": "home"}), RiskLevel.LOW)
+        self.assertEqual(classify_action("tap_screen", {"x": 1, "y": 2}), RiskLevel.MEDIUM)
+        self.assertEqual(classify_action("make_call", {"number": "12345"}), RiskLevel.HIGH)
+        self.assertEqual(classify_action("send_sms", {"number": "12345", "message": "hi"}), RiskLevel.HIGH)
+        self.assertEqual(classify_action("whatsapp_message", {"number": "12345", "message": "hi"}), RiskLevel.HIGH)
+
+    def test_android_mode_init_and_help(self) -> None:
+        cfg = Config(tts_enabled=False)
+        assistant = VoiceAssistant(cfg, android_mode=True)
+        self.assertTrue(assistant.android_mode)
+        res = assistant.handle_text("help")
+        self.assertTrue(res.ok)
+        self.assertIn("a52 5g", res.message.lower())
+
+        # Call & SMS must ask confirmation
+        res_call = assistant.handle_text("call 08012345678", confirm_fn=lambda _p: False)
+        self.assertFalse(res_call.ok)
+        self.assertEqual(res_call.message, "Cancelled.")
+        res_sms = assistant.handle_text("send sms 08012345678 saying hi", confirm_fn=lambda _p: False)
+        self.assertFalse(res_sms.ok)
+        self.assertEqual(res_sms.message, "Cancelled.")
 
 
 if __name__ == "__main__":

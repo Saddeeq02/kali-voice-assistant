@@ -196,26 +196,35 @@ def spoken_summary(text: str, *, max_chars: int = 200) -> str:
 
 
 class VoiceAssistant:
-    def __init__(self, config: Config) -> None:
+    def __init__(self, config: Config, *, android_mode: bool | None = None) -> None:
+        from assistant.android_actions import AndroidActions, is_termux
+        from assistant.android_voice import TermuxVoiceIO
+
         self.config = config
+        self.android_mode = is_termux() if android_mode is None else android_mode
         self.mcp = MCPManager()
         self.knowledge = SystemKnowledge(
             config.knowledge_file,
             conversations_path=config.conversations_file,
             unified_log_path=config.log_file,
         )
-        self.actions = KaliActions(config, mcp=self.mcp, knowledge=self.knowledge)
+        if self.android_mode:
+            self.actions = AndroidActions(config)
+            self.voice = TermuxVoiceIO(config)
+        else:
+            self.actions = KaliActions(config, mcp=self.mcp, knowledge=self.knowledge)
+            self.voice = VoiceIO(config)
         self.router = CommandRouter(
             config,
             knowledge=self.knowledge if self._persist_logs_enabled() else None,
         )
-        self.voice = VoiceIO(config)
-        if self._persist_logs_enabled():
+        if self._persist_logs_enabled() and hasattr(self.voice, "set_log_callback"):
             self.voice.set_log_callback(self.knowledge.append_unified_log)
         proj_names = ", ".join(p.get("name", "") for p in list(self.knowledge.data.get("projects", {}).values())[:15])
-        if proj_names:
+        if proj_names and hasattr(self.voice, "set_extra_vocabulary"):
             self.voice.set_extra_vocabulary(proj_names)
-        self.actions.set_notify_callback(self._on_background_notify)
+        if hasattr(self.actions, "set_notify_callback"):
+            self.actions.set_notify_callback(self._on_background_notify)
         self.memory: list[dict] = []
         self.last_app: str | None = None
         self.last_command: str | None = None
@@ -228,8 +237,8 @@ class VoiceAssistant:
         self._alert_cooldowns: dict[str, float] = {}
         self._last_online: bool | None = None
         self._config_mtime: float = self._stat_config_mtime()
-        # Load MCP servers, background system explorer, and Piper neural voice in background
-        if self.config.tts_enabled:
+        # Load MCP servers, background system explorer, and Piper neural voice in background (PC mode)
+        if self.config.tts_enabled and not self.android_mode:
             threading.Thread(target=self._init_mcp_quietly, daemon=True).start()
             threading.Thread(target=self.voice.preload_piper, daemon=True).start()
             if not self.config.dry_run:

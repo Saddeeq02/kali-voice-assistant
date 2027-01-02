@@ -18,11 +18,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--gui", action="store_true", help="Launch the desktop GUI (default if DISPLAY is set).")
+    mode.add_argument("--ui", action="store_true", help="Launch the Fox dark web UI locally on phone/browser.")
+    mode.add_argument("--remote", action="store_true", help="Start the mobile phone remote server (PWA).")
     mode.add_argument("--wake", action="store_true", help="Run always-on wake-word listener in terminal ('Hey Fox').")
     mode.add_argument("--voice", action="store_true", help="Run in push-to-talk voice mode in terminal.")
     mode.add_argument("--text", action="store_true", help="Run in interactive text mode (no microphone required).")
     mode.add_argument("--once", metavar="COMMAND", help="Execute a single command string and exit.")
 
+    parser.add_argument("--port", type=int, help="Port for --remote mobile server (default: 8765).")
+    parser.add_argument("--pin", help="Pairing PIN for --remote mobile server (default: random 6-digit).")
+    parser.add_argument("--android", action="store_true", help="Force Android/Termux mode (auto-detected in Termux).")
     parser.add_argument("--wake-word", help="Custom wake phrase (default: 'hey fox').")
     parser.add_argument("--whisper-model", choices=["tiny", "base", "small"], help="Local faster-whisper model size.")
     parser.add_argument("--mic", type=int, help="Microphone device index (see --list-mics).")
@@ -48,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     config = Config.from_env_and_file()
+    if args.port is not None:
+        config.remote_port = args.port
+    if args.pin:
+        config.remote_pin = args.pin.strip()
     if args.wake_word:
         config.wake_word = args.wake_word.strip()
     if args.whisper_model:
@@ -63,12 +72,45 @@ def main(argv: list[str] | None = None) -> int:
     if args.stt:
         config.stt_backend = args.stt
 
-    assistant = VoiceAssistant(config)
+    assistant = VoiceAssistant(config, android_mode=True if args.android else None)
 
     if args.once:
         result = assistant.handle_text(args.once)
         assistant.voice.speak(result.message)
         return 0 if result.ok else 1
+
+    if args.ui:
+        import shutil
+        import subprocess
+        from assistant.mobile import MobileRemoteServer
+
+        server = MobileRemoteServer(assistant, host="127.0.0.1")
+        url = f"http://127.0.0.1:{server.port}"
+        print(f"[{config.assistant_name}] Local Fox UI running at {url}")
+        print(f"  Pairing PIN: {server.pin}")
+        if shutil.which("termux-open-url"):
+            subprocess.Popen(["termux-open-url", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("  Press Ctrl+C to stop.")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopped local Fox UI.")
+        return 0
+
+    if args.remote:
+        from assistant.mobile import MobileRemoteServer
+
+        server = MobileRemoteServer(assistant)
+        print(f"[{config.assistant_name}] Mobile Remote Deck running!")
+        print(f"  Phone URL : {server.lan_url}")
+        print(f"  Pairing PIN: {server.pin}")
+        print("  Tip: Open on your phone (same Wi-Fi) and tap 'Add to Home Screen'.")
+        print("  Press Ctrl+C to stop.")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopped mobile remote server.")
+        return 0
 
     if args.text:
         assistant.run_text_loop()
@@ -78,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         assistant.run_wake_loop()
         return 0
 
-    if args.voice:
+    if args.voice or assistant.android_mode:
         assistant.run_voice_loop()
         return 0
 

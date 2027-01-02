@@ -92,6 +92,7 @@ ALLOWED_ACTIONS: set[str] = {
     "mute_notifications",
     "unmute_notifications",
     "answer",
+    "chat_reply",
     "help",
 }
 
@@ -272,7 +273,21 @@ def parse_offline(text: str) -> Intent | None:
     raw = _strip_fillers(text)
     if not raw:
         return None
-    low = re.sub(r"[?!.,]+$", "", raw.lower()).strip()
+    # Strip leading wake words and stacked polite conversational prefixes
+    cleaned = re.sub(
+        r"^(?:(?:hey|ok|okay|hi)\s+(?:fox|kali|cali|folks|vox)|fox)[\s,.:;!?-]+",
+        "",
+        raw,
+        flags=re.IGNORECASE,
+    ).strip()
+    cleaned = re.sub(
+        r"^(?:(?:please|can you|could you|would you|will you|just|go ahead and)\s+)+",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip()
+    raw = re.sub(r"[?!.,]+$", "", cleaned or raw).strip()
+    low = raw.lower()
 
     # Help
     if low in ("help", "what can you do", "commands", "list commands"):
@@ -284,30 +299,30 @@ def parse_offline(text: str) -> Intent | None:
         low,
     ):
         return Intent(
-            "answer",
+            "chat_reply",
             {"text": "Doing very well and running smoothly, sir. All background systems are nominal — what are we working on?"},
             "Conversational greeting",
         )
     if re.search(r"\b(just checking on you|checking in on you)\b", low):
         return Intent(
-            "answer",
+            "chat_reply",
             {"text": "Always right here on standby for you, sir — online or offline."},
             "Check-in reply",
         )
-    if re.search(r"\b(thank you|thanks a lot|appreciate it|good job|well done|love you)\b", low) and len(low.split()) <= 10:
+    if re.search(r"\b(thank you|thanks a lot|thanks|appreciate it|good job|well done|love you)\b", low) and len(low.split()) <= 10:
         return Intent(
-            "answer",
+            "chat_reply",
             {"text": "Always a pleasure, sir. Standing by whenever you need me."},
             "Polite acknowledgement",
         )
-    if re.fullmatch(r"(?:good (?:morning|afternoon|evening)|hello|hi there|hey there)", low):
+    if re.fullmatch(r"(?:good (?:morning|afternoon|evening)|hello|hi|hey|yo|hi there|hey there)", low):
         hr = dt.datetime.now().hour
         part = "morning" if hr < 12 else ("afternoon" if hr < 18 else "evening")
-        return Intent("answer", {"text": f"Good {part}, sir. At your service."}, "Greeting")
-    if re.fullmatch(r"(?:who are you|what(?:'s|s| is) your name|introduce yourself)", low):
+        return Intent("chat_reply", {"text": f"Good {part}, sir. At your service."}, "Greeting")
+    if re.fullmatch(r"(?:who are you|what(?:'s|s| is) your name|your name|introduce yourself)", low):
         return Intent(
-            "answer",
-            {"text": "I'm Fox, sir — your Kali Linux voice and visual assistant, continuously learning your workflow."},
+            "chat_reply",
+            {"text": "I'm Fox, sir — your Kali Linux and Android voice assistant, continuously learning your workflow."},
             "Introduce Fox",
         )
     if re.search(r"\b(are you learning|do you learn|how do you learn)\b", low):
@@ -537,7 +552,7 @@ def parse_offline(text: str) -> Intent | None:
     # Media controls
     if re.search(r"\b(next track|next song|skip track|skip song|next)\b", low):
         return Intent("media_control", {"command": "next"}, "Skip to next track")
-    if re.search(r"\b(previous track|previous song|prev track|go back)\b", low):
+    if re.search(r"\b(previous track|previous song|prev track)\b", low):
         return Intent("media_control", {"command": "previous"}, "Go to previous track")
     if re.search(r"\b(pause music|pause media|pause)\b", low):
         return Intent("media_control", {"command": "pause"}, "Pause media")
@@ -580,7 +595,7 @@ def parse_offline(text: str) -> Intent | None:
 
     # File operations (create, read, move/rename, delete/trash, list, find)
     m = re.match(r"^(?:read|view|inspect|cat)\s+(?:file\s+)?(.+)$", raw, re.IGNORECASE)
-    if m and not re.search(r"\b(clipboard|notes?|notification|message|screen)\b", low):
+    if m and not re.search(r"\b(clipboard|notes?|notifications?|messages?|texts?|sms|screen)\b", low):
         return Intent("read_file_content", {"path": m.group(1).strip()}, f"Read {m.group(1).strip()}")
 
     m = re.match(r"^(?:delete|remove|trash)\s+(?:file|folder|directory|path)?\s*(.+)$", raw, re.IGNORECASE)
@@ -615,11 +630,77 @@ def parse_offline(text: str) -> Intent | None:
         directory = _resolve_folder(m.group(2)) if m.group(2) else "~"
         return Intent("find_files", {"query": query, "directory": directory}, f"Find '{query}' in {directory}")
 
+    # Android / Termux intents
+    if re.search(r"\b(turn on (?:the )?(?:flashlight|torch)|(?:flashlight|torch) on|light on)\b", low):
+        return Intent("torch", {"on": True}, "Turn on flashlight")
+    if re.search(r"\b(turn off (?:the )?(?:flashlight|torch)|(?:flashlight|torch) off|light off)\b", low):
+        return Intent("torch", {"on": False}, "Turn off flashlight")
+    if re.search(r"\b(vibrate|buzz)\b", low):
+        return Intent("vibrate", {}, "Vibrate phone")
+    if re.search(r"\b(read clipboard|what(?:'s| is) (?:on|in) (?:my )?clipboard|paste clipboard)\b", low):
+        return Intent("read_clipboard", {}, "Read clipboard")
+
+    # Messages & notifications
+    if re.search(r"\b(read|check|show)(?: my)?(?: latest| recent)? (?:messages|sms|texts)\b", low):
+        return Intent("read_messages", {}, "Read latest SMS messages")
+    if re.search(r"\b(read|check|show)(?: my)? notifications\b", low):
+        return Intent("read_notifications", {}, "Read active notifications")
+
+    m = re.match(r"^(?:send )?(?:sms|text|reply(?: to)?)\s+([+\d\s\-()]{5,})\s+(?:saying|message|with|:)?\s*(.+)$", raw, re.IGNORECASE)
+    if m:
+        num, msg = m.group(1).strip(), m.group(2).strip()
+        return Intent("send_sms", {"number": num, "message": msg}, f"Send SMS to {num}: {msg}")
+
+    m = re.match(r"^(?:whatsapp|message on whatsapp)\s+([+\d\s\-()]{5,})\s+(?:saying|with|:)?\s*(.+)$", raw, re.IGNORECASE)
+    if m:
+        num, msg = m.group(1).strip(), m.group(2).strip()
+        return Intent("whatsapp_message", {"number": num, "message": msg}, f"WhatsApp {num}: {msg}")
+
+    # Screen reading & navigation (Android / Termux)
+    if re.search(r"\b(read (?:my )?screen|what(?:'s| is) on (?:my )?screen|see (?:my )?screen|scan screen)\b", low):
+        return Intent("read_screen", {}, "Read text visible on screen")
+    if low in ("go home", "home screen", "home"):
+        return Intent("screen_nav", {"action": "home"}, "Go to home screen")
+    if low in ("go back", "back"):
+        return Intent("screen_nav", {"action": "back"}, "Navigate back")
+    if re.search(r"\b(recent apps|recents|app switcher)\b", low):
+        return Intent("screen_nav", {"action": "recents"}, "Open recent apps")
+    if re.search(r"\b(open notifications|show notifications|pull down notifications)\b", low):
+        return Intent("screen_nav", {"action": "notifications"}, "Open notification shade")
+    if re.search(r"\b(quick settings|control center)\b", low):
+        return Intent("screen_nav", {"action": "quick_settings"}, "Open quick settings")
+    if re.search(r"\b(scroll down|swipe up)\b", low):
+        return Intent("screen_nav", {"action": "scroll_down"}, "Scroll down")
+    if re.search(r"\b(scroll up|swipe down)\b", low):
+        return Intent("screen_nav", {"action": "scroll_up"}, "Scroll up")
+    if re.search(r"\b(swipe left)\b", low):
+        return Intent("screen_nav", {"action": "swipe_left"}, "Swipe left")
+    if re.search(r"\b(swipe right)\b", low):
+        return Intent("screen_nav", {"action": "swipe_right"}, "Swipe right")
+    m = re.match(r"^tap\s+(\d+)\s*[,\s]\s*(\d+)$", low)
+    if m:
+        return Intent("tap_screen", {"x": int(m.group(1)), "y": int(m.group(2))}, f"Tap ({m.group(1)}, {m.group(2)})")
+    m = re.match(r"^type\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        txt = m.group(1).strip()
+        return Intent("type_text", {"text": txt}, f"Type '{txt}'")
+
+    m = re.match(r"^(?:notify|notification|remind me)\s+(.+)$", raw, re.IGNORECASE)
+    if m:
+        msg = m.group(1).strip()
+        return Intent("notify", {"message": msg}, f"Send notification: {msg}")
+    m = re.match(r"^call\s+([+\d\s\-()]{5,})$", raw, re.IGNORECASE)
+    if m:
+        num = m.group(1).strip()
+        return Intent("make_call", {"number": num}, f"Call {num}")
+
     # Open URL, folder, or app
     m = re.match(r"^(?:open|launch|start)\s+(.+)$", raw, re.IGNORECASE)
     if m:
         target = m.group(1).strip()
         target_low = target.lower()
+        if target_low.startswith(("http://", "https://")) or re.match(r"^[a-z0-9\-]+\.(com|org|net|io|ng|dev|ai)(/.*)?$", target_low):
+            return Intent("open_url", {"url": target}, f"Open URL {target}")
         if target_low in KNOWN_FOLDERS or target_low.startswith(("/", "~", "./")):
             path = _resolve_folder(target)
             return Intent("open_path", {"path": path}, f"Open {path}")
@@ -634,7 +715,7 @@ def parse_offline(text: str) -> Intent | None:
 
 SYSTEM_PROMPT = (
     "You are Fox — a sharp, warm, lightly witty AI assistant inspired by JARVIS and EDITH, "
-    "running on the user's Kali Linux PC. Always address the user politely as 'sir'. "
+    "running on the user's Kali Linux PC and Android (Termux). Always address the user politely as 'sir'. "
     "Keep spoken replies natural, crisp, and friendly — and when helpful, end with one brief "
     "proactive suggestion (e.g. 'Would you like me to check your network interfaces as well, sir?'). "
     "You receive recent conversation history, live system context, discovered projects/tools, "
@@ -661,7 +742,10 @@ SYSTEM_PROMPT = (
     "inspect_self, list_open_windows, focus_window (name), "
     "explore_system, learn_fact (fact), forget_fact (query), list_learned, "
     "mute_notifications (source), unmute_notifications (source), "
-    "answer (text), help.\n"
+    "torch (on), vibrate, notify (message), read_messages, read_notifications, "
+    "send_sms (number, message), whatsapp_message (number, message), make_call (number), "
+    "read_screen, screen_nav (action), tap_screen (x, y), "
+    "answer (text), chat_reply (text), help.\n"
     "Rules: Act like a real capable executive assistant — DO the work instead of making excuses. "
     "For casual greetings or small talk (e.g. 'how are you doing', 'good afternoon', 'are you there'), "
     "ALWAYS use action 'answer' with {\"text\": \"<reply>\"} — NEVER call 'system_status' unless sir "
@@ -684,7 +768,7 @@ SYSTEM_PROMPT = (
     "for confirmation. If the user reveals a durable personal preference, workflow habit, or project note, "
     "include it concisely in \"learn\" (otherwise omit \"learn\"). "
     "For general questions, explanations, friendly chat, or follow-ups, use action "
-    "'answer' with a crisp JARVIS-style reply addressing the user as 'sir'. "
+    "'answer' or 'chat_reply' with a crisp JARVIS-style reply addressing the user as 'sir'. "
     "When using run_shell for inspection (e.g. processes, memory, disk, ports), prefer concise read-only "
     "pipelines like 'ps -eo comm,%cpu,%mem --sort=-%mem | head -n 10' or 'du -h --max-depth=1 ~ | sort -hr | head -n 10'."
 )
