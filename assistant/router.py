@@ -255,14 +255,18 @@ def parse_offline(text: str) -> Intent | None:
 
 
 SYSTEM_PROMPT = (
-    "You are a Kali Linux voice assistant command router. "
+    "You are Fox, a smart voice assistant for Kali Linux and Android (Termux). "
     "Convert the user's request into a single JSON object with keys: "
     '"action", "args", "description". '
     "Allowed actions: system_status, network_info, battery_status, tell_time, "
-    "open_app (app), open_path (path), list_files (directory), find_files (query, directory), "
+    "open_app (app), open_path (path), open_url (url), list_files (directory), find_files (query, directory), "
     "create_folder (path), set_volume (level), adjust_volume (delta), mute_volume (mute), "
     "set_brightness (level), media_control (command), take_screenshot, ping_host (host), "
-    "power_action (mode: lock|sleep|reboot|shutdown), run_shell (command), help. "
+    "torch (on), vibrate, notify (message), read_clipboard, read_messages, read_notifications, "
+    "send_sms (number, message), whatsapp_message (number, message), make_call (number), "
+    "read_screen, screen_nav (action), tap_screen (x, y), type_text (text), "
+    "power_action (mode: lock|sleep|reboot|shutdown), run_shell (command), "
+    "chat_reply (text — use this to answer general questions or chat concisely), help. "
     "Respond ONLY with valid JSON, no markdown fences."
 )
 

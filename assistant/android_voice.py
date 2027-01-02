@@ -103,14 +103,17 @@ class TermuxVoiceIO:
                     except OSError:
                         pass
 
-            # 2) Prefer espeak-ng or espeak (Termux package is named 'espeak')
-            for binary in ("espeak-ng", "espeak"):
-                if shutil.which(binary):
-                    cmd = [binary, "-v", "en-us+f3", "-s", "148", "-p", "48", "-a", "150", spoken]
-                    break
+            # 2) Prefer natural Android Termux:API TTS (Samsung/Google neural voice)
+            if shutil.which("termux-tts-speak"):
+                cmd = ["termux-tts-speak", "-r", "1.0", "-p", "1.0", spoken]
             else:
-                # 3) Fallback to native Android Termux:API TTS tuned to PC rate/pitch
-                cmd = ["termux-tts-speak", "-r", "0.90", "-p", "0.96", spoken]
+                # 3) Last-resort fallback to espeak-ng or espeak
+                for binary in ("espeak-ng", "espeak"):
+                    if shutil.which(binary):
+                        cmd = [binary, "-v", "en-us", "-s", "155", "-p", "50", spoken]
+                        break
+                else:
+                    return
             if wait:
                 subprocess.run(
                     cmd,
