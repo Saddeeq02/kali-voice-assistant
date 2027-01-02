@@ -1,11 +1,11 @@
-# Kali Linux Voice Assistant
+# Fox — Kali Linux Voice Assistant
 
-A complete, **offline-ready** voice-controlled system manager for **Kali Linux** featuring a dark desktop UI, offline speech recognition (`faster-whisper`), and hands-free wake-word activation (**"Hey Kali"**).
+A complete, **offline-ready** voice-controlled system manager for **Kali Linux** featuring a dark desktop UI, offline speech recognition (`faster-whisper`), and hands-free wake-word activation (**"Hey Fox"**).
 
 ## Features
 
-- **Desktop GUI (`--gui`)** — Modern dark Kali-themed Tkinter interface with live status indicator, wake-word toggle, Push-to-Talk button, quick action buttons, chat log, settings bar, and popup confirmation dialogs for risky actions.
-- **Hands-free Wake Word (`--wake`)** — Say **"Hey Kali, open terminal"** to run immediately, or just **"Hey Kali"** to wake it up and speak your follow-up command.
+- **Desktop GUI (`--gui`)** — Modern dark Kali-themed Tkinter interface with live status indicator, wake-word toggle, Push-to-Talk button (`Ctrl+Space`), quick action buttons, chat log, events inspector, persistent settings, and popup confirmation dialogs for risky actions.
+- **Hands-free Wake Word (`--wake`)** — Say **"Hey Fox, open terminal"** to run immediately, or just **"Hey Fox"** to wake it up and speak your follow-up command.
 - **100% Offline Ready** — Works completely offline with:
   - `faster-whisper` (local speech-to-text, cached by `install_kali.sh`)
   - Built-in rule-based command router (`--llm offline`)
@@ -72,8 +72,8 @@ To also launch automatically when you log in to Kali:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `KVA_NAME` | `Kali` | Assistant display name |
-| `KVA_WAKE_WORD` | `hey kali` | Wake phrase for hands-free mode |
+| `KVA_NAME` | `Fox` | Assistant display name |
+| `KVA_WAKE_WORD` | `hey fox` | Wake phrase for hands-free mode |
 | `KVA_STT_BACKEND` | `auto` | `faster-whisper`, `auto`, `google`, or `none` |
 | `KVA_WHISPER_MODEL` | `base` | Local Whisper model (`tiny`, `base`, `small`) |
 | `KVA_TTS_ENABLED` | `true` | Enable/disable `espeak-ng` output |

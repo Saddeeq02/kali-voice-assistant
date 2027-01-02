@@ -55,10 +55,39 @@ if [ "$ENABLE_AUTOSTART" = "1" ] || [ "${1:-}" = "--autostart" ]; then
   cp "$DESKTOP_DIR/fox-voice-assistant.desktop" "$AUTOSTART_DIR/fox-voice-assistant.desktop"
 fi
 
+if [ "${1:-}" = "--service" ] || [ "${KVA_SERVICE:-0}" = "1" ]; then
+  echo "==> Installing always-on systemd user service (fox-voice-assistant)..."
+  UNIT_DIR="$HOME/.config/systemd/user"
+  mkdir -p "$UNIT_DIR"
+  cat > "$UNIT_DIR/fox-voice-assistant.service" <<EOF
+[Unit]
+Description=Fox Voice Assistant (Always-On Wake Listener)
+After=sound.target pipewire.service pulseaudio.service network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$REPO_DIR
+ExecStart=$REPO_DIR/.venv/bin/python $REPO_DIR/main.py --wake
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=DISPLAY=${DISPLAY:-:0.0}
+Environment=XAUTHORITY=${XAUTHORITY:-$HOME/.Xauthority}
+
+[Install]
+WantedBy=default.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable --now fox-voice-assistant.service || \
+    echo "    [Warning] Could not start systemd user service automatically."
+  echo "    Control anytime with: systemctl --user status|start|stop|restart fox-voice-assistant"
+fi
+
 echo ""
 echo "Done! Launch Fox anytime with:"
-echo "  ./start.sh                    # Desktop UI (offline-ready, wake word: 'Hey Fox')"
+echo "  ./start.sh                    # Desktop UI (uses saved STT/LLM settings)"
 echo "  ./start.sh --wake             # Terminal hands-free wake mode ('Hey Fox')"
 echo "  ./start.sh --text             # Keyboard-only mode"
+echo "  ./install_kali.sh --service   # Always-on background wake listener"
 echo ""
 echo "You can also open 'Fox Voice Assistant' from your Kali applications menu."

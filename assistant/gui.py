@@ -10,13 +10,20 @@ import platform
 import random
 import shutil
 import socket
+import subprocess
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import scrolledtext, ttk
 
-from assistant.core import VoiceAssistant
-from assistant.voice import WakeWordListener, list_microphones
+from assistant.core import VoiceAssistant, spoken_summary
+from assistant.voice import (
+    STOP_INTERRUPT_WORDS,
+    WakeWordListener,
+    classify_interrupt_utterance,
+    list_available_voices,
+    list_microphones,
+)
 from config import Config
 
 
@@ -158,28 +165,36 @@ class KaliAssistantGUI:
 
         self.root = tk.Tk()
         self.root.title(f"{self.config.assistant_name.upper()} // COMMAND DECK")
-        self.root.geometry("1120x720")
-        self.root.minsize(920, 600)
+        self.root.geometry("1160x760")
+        self.root.minsize(960, 660)
         self.root.configure(bg=BG)
 
         self.history: list[str] = []
         self.history_idx: int = -1
         self.cmd_count = 0
         self.active_tab = "console"
-        self.visual_mode = "idle"  # idle | wake | listen | process | error
+        self.visual_mode = "idle"  # idle | wake | listen | process | error | off
         self._phase = 0.0
         self._alive = True
+        self._assistant_active = True
+        self._last_ptt_barge: str | None = None
+        self._pending_confirms: list[threading.Event] = []
 
         self.wake_listener = WakeWordListener(
             self.assistant.voice,
             on_command=self._on_voice_command,
             on_status=self._set_status_threadsafe,
             on_wake=self._on_wake_detected,
+            on_transcript=self._on_transcript,
         )
+        self.assistant.actions.set_notify_callback(self._on_timer_notify)
 
         self._mic_map: dict[str, int | None] = {"System Default": None}
         self._build_styles()
         self._build_layout()
+        self.root.bind("<Control-space>", lambda _e: self._push_to_talk_async())
+        self.root.bind("<Escape>", lambda _e: self._stop_speaking())
+        self.root.bind("<Control-l>", lambda _e: self._clear_active_tab())
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
         self._append_console("SYSTEM", "Command deck initialized. Offline engine armed.", "system")
@@ -195,6 +210,10 @@ class KaliAssistantGUI:
                 "warn",
             )
 
+        self._sync_settings(save=False)
+        ok_llm, llm_msg = self.config.llm_status()
+        if not ok_llm:
+            self._append_console("WARN", llm_msg, "warn")
         self._tick_clock()
         self._tick_telemetry()
         self._tick_visualizer()
@@ -312,17 +331,17 @@ class KaliAssistantGUI:
 
         # Right status & live clock
         right_h = tk.Frame(header, bg=PANEL)
-        right_h.pack(side="right", padx=16)
+        right_h.pack(side="right", padx=(6, 12))
 
-        pill = tk.Frame(right_h, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER, padx=10, pady=4)
-        pill.pack(side="left", padx=(0, 12))
+        pill = tk.Frame(right_h, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER, padx=8, pady=4)
+        pill.pack(side="left", padx=(0, 8))
         self.status_dot = tk.Canvas(pill, width=10, height=10, bg=INPUT_BG, highlightthickness=0)
-        self.status_dot.pack(side="left", padx=(0, 6))
+        self.status_dot.pack(side="left", padx=(0, 5))
         self._dot_id = self.status_dot.create_oval(1, 1, 9, 9, fill=EMERALD, outline="")
         self.status_var = tk.StringVar(value="STANDBY")
-        tk.Label(pill, textvariable=self.status_var, fg=TEXT, bg=INPUT_BG, font=("DejaVu Sans Mono", 9, "bold")).pack(side="left")
+        tk.Label(pill, textvariable=self.status_var, fg=TEXT, bg=INPUT_BG, font=("DejaVu Sans Mono", 8, "bold")).pack(side="left")
 
-        self.clock_lbl = tk.Label(right_h, text="00:00:00", fg=CYAN, bg=PANEL, font=("DejaVu Sans Mono", 11, "bold"))
+        self.clock_lbl = tk.Label(right_h, text="00:00:00", fg=CYAN, bg=PANEL, font=("DejaVu Sans Mono", 10, "bold"))
         self.clock_lbl.pack(side="left")
 
         # Thin accent hairline under header
@@ -428,7 +447,7 @@ class KaliAssistantGUI:
 
         def _field_lbl(txt: str) -> None:
             tk.Label(form, text=txt, fg=MUTED, bg=PANEL, font=("DejaVu Sans Mono", 7, "bold"), anchor="w").pack(
-                fill="x", pady=(6, 2)
+                fill="x", pady=(3, 1)
             )
 
         _field_lbl("WAKE PHRASE")
@@ -453,13 +472,26 @@ class KaliAssistantGUI:
         stt_box = ttk.Combobox(
             form,
             textvariable=self.stt_var,
-            values=["faster-whisper", "auto", "google", "none"],
+            values=["google", "faster-whisper", "auto", "none"],
             state="readonly",
             style="Dark.TCombobox",
             font=("DejaVu Sans Mono", 8),
         )
         stt_box.pack(fill="x")
         stt_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
+
+        _field_lbl("LANGUAGE / ACCENT")
+        self.lang_var = tk.StringVar(value=self.config.language if self.config.language != "en" else "en-US")
+        lang_box = ttk.Combobox(
+            form,
+            textvariable=self.lang_var,
+            values=["en-US", "en-GB", "en-NG", "en-IN", "en-AU"],
+            state="readonly",
+            style="Dark.TCombobox",
+            font=("DejaVu Sans Mono", 8),
+        )
+        lang_box.pack(fill="x")
+        lang_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
 
         _field_lbl("WHISPER MODEL")
         self.model_var = tk.StringVar(value=self.config.whisper_model)
@@ -522,7 +554,92 @@ class KaliAssistantGUI:
             activeforeground=CYAN,
             selectcolor=INPUT_BG,
             font=("DejaVu Sans Mono", 8, "bold"),
-        ).pack(anchor="w", pady=(8, 2))
+        ).pack(anchor="w", pady=(8, 1))
+
+        self.full_access_var = tk.BooleanVar(value=self.config.auto_confirm)
+        tk.Checkbutton(
+            form,
+            text="FULL PC ACCESS",
+            variable=self.full_access_var,
+            command=self._sync_settings,
+            fg=EMERALD,
+            bg=PANEL,
+            activebackground=PANEL,
+            activeforeground=EMERALD,
+            selectcolor=INPUT_BG,
+            font=("DejaVu Sans Mono", 8, "bold"),
+        ).pack(anchor="w", pady=(1, 2))
+
+        _field_lbl("VOICE ENGINE")
+        self.tts_engine_var = tk.StringVar(value=self.config.tts_engine)
+        tts_eng_box = ttk.Combobox(
+            form,
+            textvariable=self.tts_engine_var,
+            values=["auto", "piper", "edge-tts", "espeak-ng"],
+            state="readonly",
+            style="Dark.TCombobox",
+            font=("DejaVu Sans Mono", 8),
+        )
+        tts_eng_box.pack(fill="x")
+        tts_eng_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
+
+        _field_lbl("VOICE MODEL")
+        voice_choices = list_available_voices() or ["en_GB-alan-medium"]
+        self.tts_voice_var = tk.StringVar(value=self.config.tts_voice)
+        tts_voice_box = ttk.Combobox(
+            form,
+            textvariable=self.tts_voice_var,
+            values=voice_choices,
+            state="readonly",
+            style="Dark.TCombobox",
+            font=("DejaVu Sans Mono", 8),
+        )
+        tts_voice_box.pack(fill="x")
+        tts_voice_box.bind("<<ComboboxSelected>>", lambda _e: self._sync_settings())
+
+        spd_row = tk.Frame(form, bg=PANEL)
+        spd_row.pack(fill="x", pady=(6, 0))
+        tk.Label(spd_row, text="SPEED", fg=MUTED, bg=PANEL, font=("DejaVu Sans Mono", 7, "bold")).pack(side="left")
+        self.speed_lbl = tk.Label(spd_row, text=f"{self.config.tts_speed:.2f}×", fg=CYAN, bg=PANEL, font=("DejaVu Sans Mono", 7, "bold"))
+        self.speed_lbl.pack(side="right")
+        self.tts_speed_var = tk.DoubleVar(value=float(self.config.tts_speed))
+        tk.Scale(
+            form,
+            from_=0.7,
+            to=1.8,
+            resolution=0.05,
+            orient="horizontal",
+            variable=self.tts_speed_var,
+            command=lambda _v: (self.speed_lbl.configure(text=f"{self.tts_speed_var.get():.2f}×"), self._sync_settings()),
+            showvalue=False,
+            bg=PANEL,
+            troughcolor=INPUT_BG,
+            activebackground=CYAN,
+            highlightthickness=0,
+            bd=0,
+        ).pack(fill="x")
+
+        vol_row = tk.Frame(form, bg=PANEL)
+        vol_row.pack(fill="x", pady=(4, 0))
+        tk.Label(vol_row, text="VOICE VOL", fg=MUTED, bg=PANEL, font=("DejaVu Sans Mono", 7, "bold")).pack(side="left")
+        self.vol_lbl = tk.Label(vol_row, text=f"{int(self.config.tts_volume)}%", fg=CYAN, bg=PANEL, font=("DejaVu Sans Mono", 7, "bold"))
+        self.vol_lbl.pack(side="right")
+        self.tts_vol_var = tk.IntVar(value=int(self.config.tts_volume))
+        tk.Scale(
+            form,
+            from_=30,
+            to=100,
+            resolution=5,
+            orient="horizontal",
+            variable=self.tts_vol_var,
+            command=lambda _v: (self.vol_lbl.configure(text=f"{int(self.tts_vol_var.get())}%"), self._sync_settings()),
+            showvalue=False,
+            bg=PANEL,
+            troughcolor=INPUT_BG,
+            activebackground=CYAN,
+            highlightthickness=0,
+            bd=0,
+        ).pack(fill="x")
 
         # Session Metrics Panel
         met_panel = self._panel(right_col, fill="both", expand=True)
@@ -603,6 +720,18 @@ class KaliAssistantGUI:
         self.tab_events_btn.pack(side="left", fill="y")
         tk.Button(
             tab_bar,
+            text="SAVE LOG",
+            command=self._save_active_tab_log,
+            bg=PANEL_ALT,
+            fg=CYAN,
+            activeforeground=TEXT,
+            relief="flat",
+            font=("DejaVu Sans Mono", 8, "bold"),
+            padx=10,
+            cursor="hand2",
+        ).pack(side="right", fill="y")
+        tk.Button(
+            tab_bar,
             text="CLEAR",
             command=self._clear_active_tab,
             bg=PANEL_ALT,
@@ -637,6 +766,7 @@ class KaliAssistantGUI:
         self.console.tag_configure("assistant", foreground=TEXT, font=("DejaVu Sans Mono", 9, "bold"))
         self.console.tag_configure("body", foreground="#cfdbe8", font=("DejaVu Sans Mono", 9))
         self.console.tag_configure("system", foreground=EMERALD, font=("DejaVu Sans Mono", 9, "bold"))
+        self.console.tag_configure("heard", foreground=MUTED, font=("DejaVu Sans Mono", 8, "italic"))
         self.console.tag_configure("warn", foreground=AMBER, font=("DejaVu Sans Mono", 9))
         self.console.tag_configure("error", foreground=CRIMSON, font=("DejaVu Sans Mono", 9))
 
@@ -704,14 +834,52 @@ class KaliAssistantGUI:
         )
         self.ptt_btn.pack(side="left", padx=(0, 8))
 
+        self.power_btn = tk.Button(
+            controls,
+            text="⏻  DEACTIVATE",
+            command=self._toggle_assistant_active,
+            bg=CRIMSON_DIM,
+            fg=CRIMSON,
+            activebackground="#5e212a",
+            activeforeground=TEXT,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=CRIMSON,
+            padx=14,
+            pady=7,
+            font=("DejaVu Sans Mono", 9, "bold"),
+            cursor="hand2",
+        )
+        self.power_btn.pack(side="left", padx=(0, 8))
+
         self.hint_lbl = tk.Label(
             controls,
-            text="↑/↓ history  ·  Enter to execute",
+            text="Ctrl+Space PTT  ·  Esc silence  ·  ↑/↓ history  ·  Ctrl+L clear",
             fg=DIM,
             bg=BG,
             font=("DejaVu Sans Mono", 8),
         )
         self.hint_lbl.pack(side="right")
+
+        # Live on-screen transcription strip
+        transcript_bar = tk.Frame(center, bg=PANEL, highlightthickness=1, highlightbackground=BORDER, padx=10, pady=5)
+        transcript_bar.pack(fill="x", pady=(0, 6))
+        tk.Label(
+            transcript_bar,
+            text="HEARD ▸",
+            fg=VIOLET,
+            bg=PANEL,
+            font=("DejaVu Sans Mono", 8, "bold"),
+        ).pack(side="left", padx=(0, 8))
+        self.transcript_var = tk.StringVar(value="Waiting for speech...")
+        tk.Label(
+            transcript_bar,
+            textvariable=self.transcript_var,
+            fg=TEXT,
+            bg=PANEL,
+            font=("DejaVu Sans Mono", 9),
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
 
         # Prompt Input Box
         prompt_frame = tk.Frame(center, bg=INPUT_BG, highlightthickness=1, highlightbackground=BORDER_GLOW)
@@ -741,7 +909,7 @@ class KaliAssistantGUI:
         self.entry.bind("<Down>", self._history_down)
         self.entry.focus_set()
 
-        tk.Button(
+        self.exec_btn = tk.Button(
             prompt_frame,
             text="EXEC",
             command=self._on_send_clicked,
@@ -754,7 +922,8 @@ class KaliAssistantGUI:
             pady=8,
             font=("DejaVu Sans Mono", 9, "bold"),
             cursor="hand2",
-        ).pack(side="right", padx=4, pady=4)
+        )
+        self.exec_btn.pack(side="right", padx=4, pady=4)
 
     def _kv_row(self, parent, key: str, value: str, color: str) -> tk.Label:
         row = tk.Frame(parent, bg=PANEL)
@@ -784,7 +953,7 @@ class KaliAssistantGUI:
         self.console.configure(state="normal")
         self.console.insert("end", f"{stamp} ", "time")
         self.console.insert("end", f"[{sender}] ", tag)
-        body_tag = tag if tag in ("warn", "error", "system") else "body"
+        body_tag = tag if tag in ("warn", "error", "system", "heard") else "body"
         self.console.insert("end", f"{text}\n\n", body_tag)
         self.console.see("end")
         self.console.configure(state="disabled")
@@ -814,6 +983,22 @@ class KaliAssistantGUI:
         risk_color = CRIMSON if risk == "HIGH" else (AMBER if risk == "MEDIUM" else EMERALD)
         self.stat_risk.configure(text=risk, fg=risk_color)
 
+    def _save_active_tab_log(self) -> None:
+        widget = self.console if self.active_tab == "console" else self.events_log
+        content = widget.get("1.0", "end").strip()
+        if not content:
+            self._append_console("WARN", "Nothing to save yet, sir.", tag="warn")
+            return
+        log_dir = self.config.log_dir
+        log_dir.mkdir(parents=True, exist_ok=True)
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        out_path = log_dir / f"fox-{self.active_tab}-{stamp}.log"
+        try:
+            out_path.write_text(content + "\n", encoding="utf-8")
+            self._append_console("SYSTEM", f"Log saved to {out_path}", tag="system")
+        except OSError as exc:
+            self._append_console("ERROR", f"Could not save log: {exc}", tag="error")
+
     def _clear_active_tab(self) -> None:
         if self.active_tab == "console":
             self.console.configure(state="normal")
@@ -826,12 +1011,18 @@ class KaliAssistantGUI:
 
     # ── Settings & History ──────────────────────────────────────────────────
 
-    def _sync_settings(self) -> None:
+    def _sync_settings(self, *, save: bool = True) -> None:
         self.config.wake_word = self.wake_var.get().strip() or "hey fox"
         self.config.stt_backend = self.stt_var.get()
+        self.config.language = self.lang_var.get()
         self.config.whisper_model = self.model_var.get()
         self.config.mic_index = self._mic_map.get(self.mic_var.get())
         self.config.llm_backend = self.llm_var.get()
+        self.config.tts_engine = self.tts_engine_var.get()
+        self.config.tts_voice = self.tts_voice_var.get()
+        self.config.tts_speed = round(float(self.tts_speed_var.get()), 2)
+        self.config.tts_volume = int(self.tts_vol_var.get())
+        self.config.auto_confirm = bool(self.full_access_var.get())
         self.assistant.voice.set_tts_enabled(self.tts_var.get())
 
         self.wake_badge.configure(text=f"WAKE: {self.config.wake_word.upper()}")
@@ -839,7 +1030,13 @@ class KaliAssistantGUI:
         if self.config.llm_backend == "offline":
             self.mode_badge.configure(text="OFFLINE CORE", fg=EMERALD, bg=EMERALD_DIM)
         else:
-            self.mode_badge.configure(text=f"LLM: {self.config.llm_backend.upper()}", fg=VIOLET, bg="#281a45")
+            ok_llm, _llm_msg = self.config.llm_status()
+            if ok_llm:
+                self.mode_badge.configure(text=f"LLM: {self.config.llm_backend.upper()}", fg=VIOLET, bg="#281a45")
+            else:
+                self.mode_badge.configure(text=f"{self.config.llm_backend.upper()}: NO KEY", fg=AMBER, bg="#3b2c0c")
+        if save:
+            self.config.save_user_settings()
 
     def _history_up(self, _e) -> None:
         if not self.history:
@@ -888,7 +1085,10 @@ class KaliAssistantGUI:
                 mode = "idle"
 
         self.visual_mode = mode
-        self.status_var.set(text.upper()[:22])
+        display_text = text.upper()
+        if display_text.startswith("WAKE MODE:"):
+            display_text = f"WAKE: {self.config.wake_word.upper()}"
+        self.status_var.set(display_text[:18])
         self.status_dot.itemconfig(self._dot_id, fill=color)
         cap_map = {
             "idle": "CHANNEL IDLE · 16kHz MONO",
@@ -896,12 +1096,19 @@ class KaliAssistantGUI:
             "listen": "ACTIVE CAPTURE · STREAMING",
             "process": "DISPATCHING COMMAND...",
             "error": "SIGNAL FAULT DETECTED",
+            "off": "ASSISTANT DEACTIVATED · OFFLINE",
         }
-        self.vis_caption.configure(text=cap_map.get(mode, "CHANNEL ACTIVE"), fg=color if mode != "idle" else DIM)
+        self.vis_caption.configure(text=cap_map.get(mode, "CHANNEL ACTIVE"), fg=color if mode not in ("idle", "off") else DIM)
+
+    def _safe_after(self, fn) -> None:
+        if self._alive:
+            try:
+                self.root.after(0, lambda: fn() if self._alive else None)
+            except tk.TclError:
+                pass
 
     def _set_status_threadsafe(self, text: str) -> None:
-        if self._alive:
-            self.root.after(0, lambda: self._set_status(text))
+        self._safe_after(lambda: self._set_status(text))
 
     def _tick_clock(self) -> None:
         if not self._alive:
@@ -912,13 +1119,21 @@ class KaliAssistantGUI:
     def _tick_telemetry(self) -> None:
         if not self._alive:
             return
-        info = _read_system_telemetry()
-        self.cpu_gauge.update_value(info["cpu_pct"], f"load {info['load_str']}")
-        self.ram_gauge.update_value(info["ram_pct"], info["ram_str"])
-        self.disk_gauge.update_value(info["disk_pct"], info["disk_str"])
-        self.host_lbl.configure(text=f"HOST: {info['host']} ({info['kernel']})")
-        self.ip_lbl.configure(text=f"IP:   {info['ip']}")
-        self.bat_lbl.configure(text=f"PWR:  {info['bat_str']}")
+
+        def worker() -> None:
+            info = _read_system_telemetry()
+
+            def apply() -> None:
+                self.cpu_gauge.update_value(info["cpu_pct"], f"load {info['load_str']}")
+                self.ram_gauge.update_value(info["ram_pct"], info["ram_str"])
+                self.disk_gauge.update_value(info["disk_pct"], info["disk_str"])
+                self.host_lbl.configure(text=f"HOST: {info['host']} ({info['kernel']})")
+                self.ip_lbl.configure(text=f"IP:   {info['ip']}")
+                self.bat_lbl.configure(text=f"PWR:  {info['bat_str']}")
+
+            self._safe_after(apply)
+
+        threading.Thread(target=worker, daemon=True).start()
         self.root.after(2000, self._tick_telemetry)
 
     def _tick_visualizer(self) -> None:
@@ -944,6 +1159,9 @@ class KaliAssistantGUI:
             elif mode == "error":
                 amp = 4 + 6 * abs(math.sin(self._phase + i * 0.6))
                 color = CRIMSON
+            elif mode == "off":
+                amp = 2
+                color = BORDER
             else:
                 amp = 2 + 2.5 * abs(math.sin(self._phase * 0.35 + i * 0.25))
                 color = CYAN_DIM
@@ -956,13 +1174,20 @@ class KaliAssistantGUI:
     # ── Custom Dark Confirmation Modal ──────────────────────────────────────
 
     def _confirm_dialog(self, prompt: str) -> bool:
+        if not self._alive:
+            return False
         result = [False]
         done = threading.Event()
+        self._pending_confirms.append(done)
+        is_critical = "CRITICAL" in prompt.upper()
 
         def show() -> None:
+            if not self._alive:
+                done.set()
+                return
             dlg = tk.Toplevel(self.root)
-            dlg.title("AUTHORIZATION REQUIRED")
-            dlg.geometry("420x190")
+            dlg.title("CRITICAL AUTHORIZATION" if is_critical else "AUTHORIZATION REQUIRED")
+            dlg.geometry("440x205")
             dlg.configure(bg=PANEL)
             dlg.resizable(False, False)
             dlg.transient(self.root)
@@ -971,7 +1196,7 @@ class KaliAssistantGUI:
             tk.Frame(dlg, bg=CRIMSON, height=3).pack(fill="x")
             tk.Label(
                 dlg,
-                text="⚠  HIGH-RISK ACTION CONFIRMATION",
+                text="⚠  CRITICAL DESTRUCTIVE ACTION" if is_critical else "⚠  HIGH-RISK ACTION CONFIRMATION",
                 fg=CRIMSON,
                 bg=PANEL,
                 font=("DejaVu Sans Mono", 10, "bold"),
@@ -982,7 +1207,7 @@ class KaliAssistantGUI:
                 text=prompt,
                 fg=TEXT,
                 bg=PANEL,
-                wraplength=370,
+                wraplength=390,
                 font=("DejaVu Sans Mono", 9),
                 pady=6,
             ).pack(fill="x", padx=20)
@@ -992,6 +1217,8 @@ class KaliAssistantGUI:
 
             def choose(val: bool) -> None:
                 result[0] = val
+                if done in self._pending_confirms:
+                    self._pending_confirms.remove(done)
                 dlg.destroy()
                 done.set()
 
@@ -1036,6 +1263,8 @@ class KaliAssistantGUI:
     # ── Command Dispatch & Voice Hooks ──────────────────────────────────────
 
     def _on_send_clicked(self) -> None:
+        if not self._assistant_active:
+            return
         text = self.input_var.get().strip()
         if not text:
             return
@@ -1044,35 +1273,161 @@ class KaliAssistantGUI:
         self.history_idx = -1
         self._submit_command(text, source="YOU", tag="user")
 
-    def _submit_command(self, text: str, source: str = "YOU", tag: str = "user") -> None:
-        self._sync_settings()
+    def _submit_command(
+        self,
+        text: str,
+        source: str = "YOU",
+        tag: str = "user",
+        *,
+        wait_done: threading.Event | None = None,
+    ) -> None:
+        self._sync_settings(save=False)
         self._append_console(source, text, tag=tag)
         self._set_status("PROCESSING", AMBER, "process")
 
         def worker() -> None:
-            result = self.assistant.handle_text(
-                text,
-                confirm_fn=self._confirm_dialog,
-                on_event=lambda ev: self.root.after(0, lambda e=ev: self._append_event(e)),
-            )
-            rtag = "assistant" if result.ok else "error"
-            self.root.after(0, lambda: self._append_console(self.config.assistant_name.upper(), result.message, tag=rtag))
-            self.assistant.voice.speak(result.message)
-            status_after = f"Wake mode: {self.config.wake_word}" if self.wake_listener.is_running else "STANDBY"
-            self._set_status_threadsafe(status_after)
+            try:
+                result = self.assistant.handle_text(
+                    text,
+                    confirm_fn=self._confirm_dialog,
+                    on_event=lambda ev: self._safe_after(lambda e=ev: self._append_event(e)),
+                )
+                if not result.message.strip():
+                    self._safe_after(lambda: self._append_console("SYSTEM", "Silenced.", tag="system"))
+                    status_after = f"Wake mode: {self.config.wake_word}" if self.wake_listener.is_running else "STANDBY"
+                    self._set_status_threadsafe(status_after)
+                    return
+
+                rtag = "assistant" if result.ok else "error"
+                self._safe_after(lambda: self._append_console(self.config.assistant_name.upper(), result.message, tag=rtag))
+                summary = spoken_summary(result.message)
+                # When wake_listener is actively running (not paused), its own loop monitors barge-in
+                wake_owning_mic = self.wake_listener.is_running and wait_done is None
+                if wake_owning_mic:
+                    self.assistant.voice.speak(summary, wait=False)
+                else:
+                    barge = self.assistant.voice.speak_interruptible(summary, on_status=self._set_status_threadsafe)
+                    if wait_done is not None:
+                        self._last_ptt_barge = barge
+                    elif barge and self._alive and self._assistant_active:
+                        self._safe_after(lambda b=barge: self._show_transcript(b))
+                        kind, next_cmd = classify_interrupt_utterance(barge, self.config.wake_word)
+                        if kind == "command" and next_cmd:
+                            self._safe_after(lambda c=next_cmd: self._submit_command(c, source="VOICE", tag="voice"))
+                        elif kind == "hold":
+                            self._safe_after(self._push_to_talk_async)
+                status_after = f"Wake mode: {self.config.wake_word}" if self.wake_listener.is_running else "STANDBY"
+                self._set_status_threadsafe(status_after)
+            finally:
+                if wait_done is not None:
+                    wait_done.set()
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _on_timer_notify(self, msg: str) -> None:
+        self._safe_after(lambda: self._append_console("TIMER", msg, tag="system"))
+        self.assistant.voice.speak(msg)
+
+    def _stop_speaking(self) -> None:
+        self.assistant.voice.stop_speaking()
+
+    def _on_transcript(self, text: str) -> None:
+        cleaned = text.strip()
+        if not cleaned:
+            return
+        self._safe_after(lambda: self._show_transcript(cleaned))
+
+    def _show_transcript(self, text: str) -> None:
+        self.transcript_var.set(f'"{text}"')
+        self._append_console("HEARD", f'"{text}"', tag="heard")
+
     def _on_wake_detected(self) -> None:
-        self.root.after(
-            0,
-            lambda: self._append_console("WAKE", f"Trigger '{self.config.wake_word}' recognized.", tag="system"),
+        self._safe_after(
+            lambda: self._append_console("WAKE", f"Trigger '{self.config.wake_word}' recognized.", tag="system")
         )
 
     def _on_voice_command(self, cmd: str) -> None:
-        self.root.after(0, lambda: self._submit_command(cmd, source="VOICE", tag="voice"))
+        self._safe_after(lambda: self._submit_command(cmd, source="VOICE", tag="voice"))
+
+    def _toggle_assistant_active(self) -> None:
+        if self._assistant_active:
+            self._assistant_active = False
+            self.assistant.voice.stop_speaking()
+            if self.wake_listener.is_running:
+                self.wake_listener.stop()
+            self.wake_btn.configure(
+                text="◉  START WAKE WORD",
+                bg=PANEL_ALT,
+                fg=DIM,
+                highlightbackground=BORDER,
+                state="disabled",
+            )
+            self.ptt_btn.configure(state="disabled")
+            self.entry.configure(state="disabled")
+            self.exec_btn.configure(state="disabled")
+            self.power_btn.configure(
+                text="⏻  ACTIVATE ASSISTANT",
+                bg=EMERALD_DIM,
+                fg=EMERALD,
+                activebackground="#17593a",
+                activeforeground=TEXT,
+                highlightbackground="#1e5c40",
+            )
+            self._set_status("DEACTIVATED", DIM, "off")
+            self._append_console("SYSTEM", "Assistant deactivated.", tag="warn")
+            self._set_service_state_async(active=False)
+        else:
+            self._assistant_active = True
+            self.wake_btn.configure(
+                text="◉  START WAKE WORD",
+                bg=PANEL_ALT,
+                fg=TEXT,
+                highlightbackground=BORDER,
+                state="normal",
+            )
+            self.ptt_btn.configure(state="normal")
+            self.entry.configure(state="normal")
+            self.exec_btn.configure(state="normal")
+            self.assistant.voice.set_tts_enabled(self.tts_var.get())
+            self.power_btn.configure(
+                text="⏻  DEACTIVATE",
+                bg=CRIMSON_DIM,
+                fg=CRIMSON,
+                activebackground="#5e212a",
+                activeforeground=TEXT,
+                highlightbackground=CRIMSON,
+            )
+            self._set_status("STANDBY", EMERALD, "idle")
+            self._append_console("SYSTEM", "Assistant activated and standing by.", tag="system")
+            self._set_service_state_async(active=True)
+
+    def _set_service_state_async(self, *, active: bool) -> None:
+        if not shutil.which("systemctl"):
+            return
+        action = "start" if active else "stop"
+
+        def worker() -> None:
+            try:
+                proc = subprocess.run(
+                    ["systemctl", "--user", action, "fox-voice-assistant.service"],
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
+                    check=False,
+                )
+                if proc.returncode == 0:
+                    label = "started" if active else "stopped"
+                    self._safe_after(
+                        lambda: self._append_console("SYSTEM", f"Background service {label}.", tag="system")
+                    )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _toggle_wake_word(self) -> None:
+        if not self._assistant_active:
+            return
         self._sync_settings()
         if self.wake_listener.is_running:
             self.wake_listener.stop()
@@ -1090,40 +1445,124 @@ class KaliAssistantGUI:
             self._append_console("WARN", msg, tag="warn")
 
     def _push_to_talk_async(self) -> None:
-        self._sync_settings()
+        if not self._assistant_active:
+            return
+        from assistant.voice import DONE_WORDS, match_wake_word
+        import re as _re
+
+        self._sync_settings(save=False)
+        self.assistant.voice.stop_speaking()
         if not self.assistant.voice.has_microphone_stack():
             self._append_console("WARN", "Voice libraries missing. Run `./install_kali.sh` on Kali first.", tag="warn")
             return
         self.ptt_btn.configure(state="disabled", text="◉  LISTENING...")
+        was_wake_running = self.wake_listener.is_running
+        if was_wake_running:
+            self.wake_listener.pause()
 
         def worker() -> None:
-            text = self.assistant.voice.listen_once(on_status=self._set_status_threadsafe)
-            self.root.after(0, lambda: self.ptt_btn.configure(state="normal", text="▸  PUSH TO TALK"))
-            if text:
-                self.root.after(0, lambda: self._submit_command(text, source="VOICE", tag="voice"))
-            else:
-                self.root.after(0, lambda: self._append_console("WARN", "No intelligible speech captured.", tag="warn"))
-                self._set_status_threadsafe("STANDBY")
+            try:
+                text = self.assistant.voice.listen_once(
+                    on_status=self._set_status_threadsafe,
+                    wait_for_mic=True,
+                )
+                if not text:
+                    self._safe_after(lambda: self._append_console("WARN", "No intelligible speech captured.", tag="warn"))
+                    return
+
+                # Continuous hands-free follow-up loop after Push-to-Talk (with talk-to-interrupt)
+                current = text
+                while current and self._alive:
+                    self._safe_after(lambda t=current: self.transcript_var.set(f'"{t}"'))
+                    self._last_ptt_barge = None
+                    done = threading.Event()
+                    self._safe_after(
+                        lambda t=current, ev=done: self._submit_command(t, source="VOICE", tag="voice", wait_done=ev)
+                    )
+                    done.wait(timeout=45)
+                    if not self._alive:
+                        break
+
+                    reply_barge = self._last_ptt_barge
+                    self._last_ptt_barge = None
+                    if reply_barge:
+                        self._safe_after(lambda b=reply_barge: self._show_transcript(b))
+                        kind, next_cmd = classify_interrupt_utterance(reply_barge, self.config.wake_word)
+                        if kind == "stop":
+                            break
+                        if kind == "command" and next_cmd:
+                            current = next_cmd
+                            continue
+                        self.assistant.voice.play_wake_chime()
+                        follow_up = self.assistant.voice.listen_once(
+                            timeout=7,
+                            phrase_time_limit=10,
+                            ambient_duration=0.0,
+                            on_status=self._set_status_threadsafe,
+                            wait_for_mic=True,
+                        )
+                    else:
+                        self._set_status_threadsafe("FOLLOW-UP...")
+                        prompt_barge = self.assistant.voice.speak_interruptible(
+                            "Anything else you need, sir?",
+                            on_status=self._set_status_threadsafe,
+                        )
+                        if not self._alive:
+                            break
+                        if prompt_barge:
+                            follow_up = prompt_barge
+                        else:
+                            self._safe_after(lambda: self.ptt_btn.configure(text="◉  FOLLOW-UP..."))
+                            follow_up = self.assistant.voice.listen_once(
+                                timeout=7,
+                                phrase_time_limit=10,
+                                ambient_duration=0.0,
+                                on_status=self._set_status_threadsafe,
+                                wait_for_mic=True,
+                            )
+                    if not follow_up:
+                        break
+                    cleaned = _re.sub(r"[?!.,]+$", "", follow_up.strip().lower())
+                    if cleaned in DONE_WORDS or cleaned in STOP_INTERRUPT_WORDS:
+                        self._safe_after(lambda t=follow_up: self.transcript_var.set(f'"{t}"'))
+                        if cleaned not in STOP_INTERRUPT_WORDS:
+                            self.assistant.voice.speak_interruptible(
+                                "Very well, sir. Standing by.",
+                                on_status=self._set_status_threadsafe,
+                            )
+                        break
+                    matched, remainder = match_wake_word(follow_up, self.config.wake_word)
+                    current = remainder if (matched and remainder) else follow_up
+            finally:
+                if was_wake_running and self._alive:
+                    self.wake_listener.resume()
+                self._safe_after(lambda: self.ptt_btn.configure(state="normal", text="▸  PUSH TO TALK"))
+                status_after = f"Wake mode: {self.config.wake_word}" if was_wake_running else "STANDBY"
+                self._set_status_threadsafe(status_after)
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _preload_model_async(self) -> None:
-        self._sync_settings()
+        self._sync_settings(save=False)
 
         def worker() -> None:
             ok, msg = self.assistant.voice.preload_model(on_status=self._set_status_threadsafe)
             tag = "system" if ok else "warn"
-            self.root.after(0, lambda: self._append_console("SYSTEM", msg, tag=tag))
+            self._safe_after(lambda: self._append_console("SYSTEM", msg, tag=tag))
             self._set_status_threadsafe("STANDBY")
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _test_tts(self) -> None:
-        self._sync_settings()
-        self.assistant.voice.speak(f"{self.config.assistant_name} audio channel online and ready.")
+        self._sync_settings(save=False)
+        self.assistant.voice.speak(f"{self.config.assistant_name} online and ready, sir.")
 
     def _on_close(self) -> None:
         self._alive = False
+        self.assistant.voice.stop_speaking()
+        for ev in list(self._pending_confirms):
+            ev.set()
+        self._pending_confirms.clear()
         if self.wake_listener.is_running:
             self.wake_listener.stop()
         self.root.destroy()

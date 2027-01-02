@@ -4,3 +4,6 @@ PyAudio>=0.2.14
 
 # Optional offline speech-to-text (recommended on Kali for privacy)
 faster-whisper>=1.0.3
+
+# Natural neural text-to-speech (falls back to espeak-ng when offline)
+edge-tts>=6.1.12

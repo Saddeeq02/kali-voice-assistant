@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{idx}] {name}")
         return 0
 
-    config = Config()
+    config = Config.from_env_and_file()
     if args.wake_word:
         config.wake_word = args.wake_word.strip()
     if args.whisper_model:
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
             launch_gui(assistant)
             return 0
         except Exception as exc:
-            print(f"[Kali] Could not launch GUI ({exc}). Falling back to terminal voice mode.")
+            print(f"[{config.assistant_name}] Could not launch GUI ({exc}). Falling back to terminal voice mode.")
             assistant.run_voice_loop()
             return 0
 

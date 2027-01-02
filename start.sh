@@ -16,11 +16,12 @@ fi
 source .venv/bin/activate
 
 # If user didn't pass flags, launch the GUI (or terminal wake mode if headless)
+# and respect saved settings from ~/.config/kali-voice-assistant/config.json.
 if [ "$#" -eq 0 ]; then
   if [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
-    exec python3 main.py --gui --stt faster-whisper --llm offline
+    exec python3 main.py --gui
   else
-    exec python3 main.py --wake --stt faster-whisper --llm offline
+    exec python3 main.py --wake
   fi
 fi
 
