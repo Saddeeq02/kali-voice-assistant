@@ -49,11 +49,9 @@
     .glass-chip {
       border-radius: 12px;
       border: 1px solid rgba(148, 210, 240, 0.28);
-      background: rgba(10, 18, 30, 0.78);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(10, 18, 30, 0.84);
       color: var(--foreground);
-      transition: all 0.18s ease;
+      transition: border-color 0.14s ease, background 0.14s ease, transform 0.10s ease;
     }
     .glass-chip:hover {
       border-color: var(--fox-accent);
@@ -82,7 +80,7 @@
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "DejaVu Sans Mono", monospace; }
     .accent-text { color: var(--fox-accent); }
     .accent-border { border-color: var(--fox-accent); }
-    .dir-badge { transition: all 0.16s ease; }
+    .dir-badge { transition: all 0.14s ease; }
     .dir-badge.active {
       border-color: var(--fox-accent) !important;
       background: rgba(0, 212, 255, 0.26) !important;
@@ -98,7 +96,8 @@
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
-      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
       cursor: grab;
     }
     #reactor:active { cursor: grabbing; }
@@ -114,7 +113,7 @@
       border: 1px solid transparent;
       background: transparent;
       cursor: pointer;
-      transition: all 0.18s ease;
+      transition: background 0.14s ease, border-color 0.14s ease;
     }
     .qs-tile:hover {
       background: rgba(125, 195, 230, 0.10);
@@ -128,16 +127,15 @@
       align-items: center;
       justify-content: center;
       border: 1px solid rgba(148, 210, 240, 0.32);
-      background: rgba(14, 24, 38, 0.85);
-      backdrop-filter: blur(8px);
+      background: rgba(14, 24, 38, 0.90);
       color: var(--muted-foreground);
-      transition: all 0.2s ease;
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
     }
     .qs-tile.on .qs-icon {
       border-color: var(--fox-accent);
       background: rgba(0, 212, 255, 0.26);
       color: var(--fox-accent);
-      box-shadow: 0 0 14px rgba(0, 212, 255, 0.35), inset 0 1px 0 rgba(255,255,255,0.22);
+      box-shadow: 0 0 12px rgba(0, 212, 255, 0.32);
     }
     .qs-tile.on .qs-label {
       color: var(--foreground);
@@ -150,10 +148,9 @@
       padding: 12px 14px;
       border-radius: 16px;
       border: 1px solid rgba(148, 210, 240, 0.28);
-      background: rgba(12, 21, 34, 0.88);
-      backdrop-filter: blur(10px);
+      background: rgba(12, 21, 34, 0.92);
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: border-color 0.16s ease, background 0.16s ease;
     }
     .qs-pill.on {
       border-color: var(--fox-accent);
@@ -284,32 +281,28 @@
       cursor: pointer;
     }
 
-    /* Nano-tech transitions & micro-animations */
+    /* GPU-friendly nano-tech transitions */
     @keyframes nanoTabIn {
-      0% { opacity: 0; transform: translateY(10px) scale(0.988); filter: blur(4px); }
-      100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+      0% { opacity: 0; transform: translateY(8px); }
+      100% { opacity: 1; transform: translateY(0); }
     }
     @keyframes nanoLogIn {
-      0% { opacity: 0; transform: translateX(-8px); }
+      0% { opacity: 0; transform: translateX(-6px); }
       100% { opacity: 1; transform: translateX(0); }
-    }
-    @keyframes nanoBorderPulse {
-      0%, 100% { box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 0 0 rgba(0,212,255,0); }
-      50% { box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 0 22px rgba(0,212,255,0.12); }
     }
     @keyframes nanoSweep {
       0% { transform: translateX(-140%) skewX(-22deg); }
       100% { transform: translateX(260%) skewX(-22deg); }
     }
     .tab-animate {
-      animation: nanoTabIn 0.30s cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: nanoTabIn 0.20s cubic-bezier(0.22, 1, 0.36, 1) both;
+      will-change: transform, opacity;
     }
     .log-row-in {
-      animation: nanoLogIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: nanoLogIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     .glass-panel {
       overflow: hidden;
-      animation: nanoBorderPulse 4.6s ease-in-out infinite;
     }
     .vault-card::after {
       content: "";
@@ -1756,6 +1749,16 @@
       ctx.fillStyle = isLight ? '#0f172a' : '#e6eef6';
       ctx.fillText(coreState, cx, cy + r * 0.34);
 
+      scheduleReactor();
+    }
+
+    function scheduleReactor() {
+      const coreHidden = document.getElementById('tab-core')?.classList.contains('hidden');
+      const overlayOpen = document.body.classList.contains('overlay-open');
+      if (document.hidden || coreHidden || overlayOpen) {
+        setTimeout(scheduleReactor, 250);
+        return;
+      }
       requestAnimationFrame(drawReactor);
     }
 
@@ -1768,16 +1771,18 @@
       }
     };
 
-    // Load real installed Android apps into Vault when running inside Fox APK
-    if (window.FoxAndroid?.getInstalledApps) {
-      try {
-        const nativeApps = JSON.parse(FoxAndroid.getInstalledApps());
-        if (Array.isArray(nativeApps) && nativeApps.length > 0) {
-          VAULT_APPS.length = 0;
-          nativeApps.forEach(a => VAULT_APPS.push(a));
-        }
-      } catch (_) {}
-    }
+    // Defer installed Android apps scan so Home screen renders instantly
+    setTimeout(() => {
+      if (window.FoxAndroid?.getInstalledApps) {
+        try {
+          const nativeApps = JSON.parse(FoxAndroid.getInstalledApps());
+          if (Array.isArray(nativeApps) && nativeApps.length > 0) {
+            VAULT_APPS.length = 0;
+            nativeApps.forEach(a => VAULT_APPS.push(a));
+          }
+        } catch (_) {}
+      }
+    }, 200);
 
     // Boot
     updateDirectionBadges();
@@ -1786,10 +1791,10 @@
     pollNativeTelemetry();
     switchTab('core');
     resizeCanvas();
-    addLog('SYS', 'Fox Glass HUD v2.2 online — nano-mesh active.', '#00e676');
-    addLog('MIC', 'Tap core or LISTEN to use real Web Speech voice commands.', accentHex);
+    addLog('SYS', 'Fox Glass HUD v2.2 online — optimized mode.', '#00e676');
+    addLog('MIC', 'Tap core or LISTEN to activate Fox voice.', accentHex);
     spawnRipple(accentHex);
-    drawReactor();
+    scheduleReactor();
   </script>
 </body>
 </html>

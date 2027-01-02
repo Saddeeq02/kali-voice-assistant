@@ -27,6 +27,7 @@ class FoxLauncherActivity : Activity() {
 
     private lateinit var webView: WebView
     private lateinit var engine: CommandEngine
+    private var cachedAppsJson: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,10 +38,13 @@ class FoxLauncherActivity : Activity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
+            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
             settings.allowFileAccess = true
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
@@ -48,6 +52,18 @@ class FoxLauncherActivity : Activity() {
             loadUrl("file:///android_asset/fox_stark_hud.html")
         }
         setContentView(webView)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+        webView.resumeTimers()
+    }
+
+    override fun onPause() {
+        webView.pauseTimers()
+        webView.onPause()
+        super.onPause()
     }
 
     @Deprecated("Deprecated in Java")
@@ -139,6 +155,7 @@ class FoxLauncherActivity : Activity() {
 
         @JavascriptInterface
         fun getInstalledApps(): String {
+            cachedAppsJson?.let { return it }
             val arr = JSONArray()
             val intent = Intent(Intent.ACTION_MAIN, null).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
@@ -170,7 +187,7 @@ class FoxLauncherActivity : Activity() {
                     }
                 )
             }
-            return arr.toString()
+            return arr.toString().also { cachedAppsJson = it }
         }
 
         @JavascriptInterface
