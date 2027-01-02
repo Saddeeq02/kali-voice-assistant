@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FOX // GLASS HUD</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --fox-accent: #00d4ff;
+      --fox-blur: 14px;
+      --fox-alpha: 0.055;
+      --foreground: #e6eef6;
+      --muted-foreground: #8fa6bc;
+      --border: rgba(148, 210, 240, 0.22);
+      --card: rgba(14, 21, 32, 0.88);
+      --placeholder: #62788d;
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.65; }
+      50% { opacity: 1; }
+    }
+    body {
+      background:
+        radial-gradient(circle at 20% 15%, rgba(0, 212, 255, 0.12), transparent 45%),
+        radial-gradient(circle at 82% 70%, rgba(56, 189, 248, 0.08), transparent 42%),
+        radial-gradient(circle at 50% 95%, rgba(0, 230, 118, 0.06), transparent 40%),
+        transparent;
+      min-height: 100%;
+    }
+    .glass-panel {
+      position: relative;
+      border-radius: 16px;
+      border: 1px solid rgba(148, 210, 240, 0.22);
+      background: rgba(125, 195, 230, var(--fox-alpha));
+      backdrop-filter: blur(var(--fox-blur));
+      -webkit-backdrop-filter: blur(var(--fox-blur));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.10),
+        0 8px 32px rgba(0, 0, 0, 0.12);
+    }
+    .glass-chip {
+      border-radius: 12px;
+      border: 1px solid rgba(148, 210, 240, 0.20);
+      background: rgba(125, 195, 230, 0.06);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: all 0.18s ease;
+    }
+    .glass-chip:hover {
+      border-color: var(--fox-accent);
+      background: rgba(0, 212, 255, 0.12);
+    }
+    .corner-accent::before, .corner-accent::after {
+      content: "";
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      pointer-events: none;
+    }
+    .corner-accent::before {
+      top: -1px; left: -1px;
+      border-top: 2px solid var(--fox-accent);
+      border-left: 2px solid var(--fox-accent);
+      border-top-left-radius: 16px;
+    }
+    .corner-accent::after {
+      bottom: -1px; right: -1px;
+      border-bottom: 2px solid var(--fox-accent);
+      border-right: 2px solid var(--fox-accent);
+      border-bottom-right-radius: 16px;
+    }
+    .pulse-dot { animation: pulseSoft 1.8s ease-in-out infinite; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "DejaVu Sans Mono", monospace; }
+    .accent-text { color: var(--fox-accent); }
+    .accent-border { border-color: var(--fox-accent); }
+    .dir-badge { transition: all 0.16s ease; }
+    .dir-badge.active {
+      border-color: var(--fox-accent) !important;
+      background: rgba(0, 212, 255, 0.20) !important;
+      color: var(--fox-accent) !important;
+      transform: scale(1.06);
+    }
+    #reactor-stage {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #reactor {
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: grab;
+    }
+    #reactor:active { cursor: grabbing; }
+
+    /* Glass Quick Settings Tiles */
+    .qs-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 4px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .qs-tile:hover {
+      background: rgba(125, 195, 230, 0.08);
+      border-color: rgba(148, 210, 240, 0.2);
+    }
+    .qs-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(148, 210, 240, 0.26);
+      background: rgba(125, 195, 230, 0.07);
+      backdrop-filter: blur(8px);
+      color: var(--muted-foreground);
+      transition: all 0.2s ease;
+    }
+    .qs-tile.on .qs-icon {
+      border-color: var(--fox-accent);
+      background: rgba(0, 212, 255, 0.22);
+      color: var(--fox-accent);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.30), inset 0 1px 0 rgba(255,255,255,0.2);
+    }
+    .qs-tile.on .qs-label {
+      color: var(--foreground);
+      font-weight: 700;
+    }
+    .qs-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      border: 1px solid rgba(148, 210, 240, 0.22);
+      background: rgba(125, 195, 230, 0.07);
+      backdrop-filter: blur(10px);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .qs-pill.on {
+      border-color: var(--fox-accent);
+      background: rgba(0, 212, 255, 0.18);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.22);
+    }
+    .qs-pill .qs-icon { width: 36px; height: 36px; }
+    .qs-pill.on .qs-icon {
+      border-color: var(--fox-accent);
+      background: rgba(0, 212, 255, 0.25);
+      color: var(--fox-accent);
+    }
+
+    /* Slide-down Drawer Backdrop */
+    #shade-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 12px;
+      overflow-y: auto;
+      background: rgba(6, 12, 20, 0.28);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+    }
+    #shade-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #shade-panel {
+      transform: translateY(-28px);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #shade-overlay.open #shade-panel {
+      transform: translateY(0);
+    }
+
+    /* Double-click Tech App Vault Overlay */
+    #vault-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      background: rgba(6, 12, 20, 0.28);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    #vault-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #vault-panel {
+      transform: scale(0.94);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+    }
+    #vault-overlay.open #vault-panel {
+      transform: scale(1);
+    }
+    .vault-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 210, 240, 0.20);
+      background: rgba(125, 195, 230, 0.055);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .vault-card:hover {
+      border-color: var(--fox-accent);
+      background: rgba(0, 212, 255, 0.12);
+      transform: translateY(-2px);
+      box-shadow: 0 0 16px rgba(0, 212, 255, 0.18);
+    }
+    .cat-chip {
+      border-radius: 999px;
+      border: 1px solid rgba(148, 210, 240, 0.22);
+      background: rgba(125, 195, 230, 0.05);
+      color: var(--muted-foreground);
+      padding: 5px 11px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .cat-chip.active {
+      border-color: var(--fox-accent);
+      background: rgba(0, 212, 255, 0.18);
+      color: var(--fox-accent);
+    }
+
+    /* Holographic brightness range */
+    .holo-range {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(148, 210, 240, 0.14);
+      border: 1px solid rgba(148, 210, 240, 0.25);
+      outline: none;
+    }
+    .holo-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--fox-accent);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 12px rgba(0, 212, 255, 0.65);
+      cursor: pointer;
+    }
+
+    /* Nano-tech transitions & micro-animations */
+    @keyframes nanoTabIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.988); filter: blur(4px); }
+      100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    }
+    @keyframes nanoLogIn {
+      0% { opacity: 0; transform: translateX(-8px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes nanoBorderPulse {
+      0%, 100% { box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 0 0 rgba(0,212,255,0); }
+      50% { box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 0 22px rgba(0,212,255,0.12); }
+    }
+    @keyframes nanoSweep {
+      0% { transform: translateX(-140%) skewX(-22deg); }
+      100% { transform: translateX(260%) skewX(-22deg); }
+    }
+    .tab-animate {
+      animation: nanoTabIn 0.30s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .log-row-in {
+      animation: nanoLogIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .glass-panel {
+      overflow: hidden;
+      animation: nanoBorderPulse 4.6s ease-in-out infinite;
+    }
+    .vault-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+      transform: translateX(-140%) skewX(-22deg);
+      pointer-events: none;
+    }
+    .vault-card:hover::after {
+      animation: nanoSweep 0.65s ease;
+    }
+    .qs-icon {
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
+    }
+    .qs-tile:active .qs-icon, .qs-pill:active .qs-icon {
+      transform: scale(0.88);
+    }
+    .glass-chip:active {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body class="text-[var(--foreground)] antialiased min-w-0">
+
+  <!-- SLIDE-DOWN GLASS NOTIFICATION & QUICK SETTINGS DRAWER -->
+  <div id="shade-overlay" onclick="if(event.target===this) toggleShade(false)">
+    <div id="shade-panel" class="w-full max-w-md space-y-3 pb-4"></div>
+  </div>
+
+  <!-- DOUBLE-CLICK TECH APP VAULT OVERLAY -->
+  <div id="vault-overlay" onclick="if(event.target===this) toggleVault(false)">
+    <div id="vault-panel" class="w-full max-w-3xl glass-panel corner-accent p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="mono text-sm sm:text-base font-bold accent-text tracking-wider">APP VAULT <span class="text-xs font-normal text-[var(--muted-foreground)]">// INDEX</span></div>
+          <div id="vault-count" class="mono text-xs text-[var(--muted-foreground)]">24 packages · Samsung A52 5G</div>
+        </div>
+        <button onclick="toggleVault(false)" class="glass-chip mono text-xs font-bold px-3 py-1.5 cursor-pointer">ESC ×</button>
+      </div>
+
+      <div class="glass-chip px-3 py-2 flex items-center gap-2">
+        <span class="mono text-xs font-bold accent-text">vault ❯</span>
+        <input id="vault-search" type="text" placeholder="Filter app name, category, or package ID..."
+               oninput="renderVault()"
+               class="flex-1 min-w-0 bg-transparent outline-none mono text-xs text-[var(--foreground)] placeholder:text-[var(--placeholder)]" />
+      </div>
+
+      <div id="vault-cats" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 mono text-xs font-bold"></div>
+
+      <div id="vault-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 overflow-y-auto pr-1 flex-1"></div>
+    </div>
+  </div>
+
+  <div id="app" class="max-w-6xl mx-auto p-3 sm:p-5 space-y-4">
+
+    <!-- Frosted-Glass Phone Status Header (Network + Battery %) -->
+    <div id="sys-statusbar" onclick="toggleShade(true)" title="Tap to open Control Drawer"
+         class="glass-panel px-3.5 py-2 flex items-center justify-between gap-2 cursor-pointer select-none">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="sb-time" class="mono text-xs sm:text-sm font-bold accent-text tabular-nums">00:00</span>
+        <span id="sb-badges" class="flex items-center gap-1.5 text-[var(--muted-foreground)]"></span>
+      </div>
+
+      <div id="sb-network" class="flex items-center gap-2.5 min-w-0"></div>
+    </div>
+
+    <!-- Translucent Header HUD Bar -->
+    <header class="glass-panel corner-accent px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-lg glass-chip flex items-center justify-center shrink-0">
+          <svg viewBox="0 0 64 64" class="w-7 h-7">
+            <polygon points="10,10 24,25 15,32" fill="rgba(0,212,255,0.18)" stroke="currentColor" stroke-width="2.5" class="accent-text"/>
+            <polygon points="54,10 40,25 49,32" fill="rgba(0,212,255,0.18)" stroke="currentColor" stroke-width="2.5" class="accent-text"/>
+            <polygon points="15,32 32,20 49,32 32,54" fill="rgba(0,212,255,0.08)" stroke="currentColor" stroke-width="2.5" class="accent-text"/>
+            <circle cx="24" cy="34" r="2.8" fill="#00e676"/>
+            <circle cx="40" cy="34" r="2.8" fill="#00e676"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="mono text-sm sm:text-base font-bold tracking-wider truncate">
+            FOX <span class="accent-text">//</span> GLASS HUD <span class="text-xs font-normal text-[var(--muted-foreground)]">v2.2</span>
+          </div>
+          <div class="mono text-xs text-[var(--muted-foreground)] truncate">
+            A52 5G · MTN / AIRTEL · TRANSPARENT DECK
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+        <button onclick="toggleShade(true)" class="glass-chip accent-border accent-text mono text-xs font-bold px-3 py-1.5 flex items-center gap-1.5 cursor-pointer" title="Open Glass Notification Drawer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M4 6h16M4 12h16M4 18h10"/>
+          </svg>
+          DRAWER ↓
+        </button>
+        <div id="status-pill" class="mono text-xs font-bold px-3 py-1.5 rounded-full glass-chip flex items-center gap-2">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-[#00e676] pulse-dot"></span>
+          <span id="status-txt">STANDBY</span>
+        </div>
+        <div id="hud-clock" class="mono text-sm font-bold accent-text tabular-nums">00:00</div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1">
+      <button data-tab="core" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
+        CORE HUD
+      </button>
+      <button data-tab="drawer" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
+        CONTROL DRAWER
+      </button>
+      <button data-tab="gestures" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
+        GESTURES
+      </button>
+      <button data-tab="vibe" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
+        GLASS TUNING
+      </button>
+      <div class="ml-auto hidden sm:flex items-center gap-2 mono text-xs text-[var(--muted-foreground)]">
+        <span>WAKE:</span>
+        <span class="px-2 py-1 rounded glass-chip accent-text font-bold">"HEY FOX"</span>
+      </div>
+    </nav>
+
+    <!-- TAB 1: CORE HUD -->
+    <section id="tab-core" class="space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+        <!-- Interactive Swipeable Core -->
+        <div class="lg:col-span-5 glass-panel corner-accent p-4 flex flex-col items-center justify-between gap-2">
+          <div class="w-full flex items-center justify-between mono text-xs">
+            <span class="font-bold accent-text">GESTURE CORE</span>
+            <button onclick="switchTab('gestures')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline cursor-pointer">
+              EDIT SWIPES
+            </button>
+          </div>
+
+          <div id="reactor-stage" class="relative w-full max-w-[300px] flex flex-col items-center justify-center py-3">
+            <div id="badge-up" class="dir-badge mono text-xs px-2 py-0.5 mb-1 text-[var(--muted-foreground)]/50">↑</div>
+            <div class="w-full flex items-center justify-center gap-2">
+              <div id="badge-left" class="dir-badge mono text-xs px-1.5 py-1 text-[var(--muted-foreground)]/50 shrink-0">←</div>
+              <canvas id="reactor" class="w-52 sm:w-56 aspect-square shrink-0"></canvas>
+              <div id="badge-right" class="dir-badge mono text-xs px-1.5 py-1 text-[var(--muted-foreground)]/50 shrink-0">→</div>
+            </div>
+            <div id="badge-down" class="dir-badge mono text-xs px-2 py-0.5 mt-1 text-[var(--muted-foreground)]/50">↓</div>
+          </div>
+
+          <button onclick="toggleVault(true)" class="glass-chip accent-text mono text-xs font-bold px-3.5 py-1.5 cursor-pointer">
+            ⧉ APPS
+          </button>
+        </div>
+
+        <!-- Right Telemetry + Quick Ops + Log -->
+        <div class="lg:col-span-7 space-y-4 min-w-0">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="glass-panel p-3">
+              <div class="mono text-xs text-[var(--muted-foreground)]">CPU LOAD</div>
+              <div id="tel-cpu" class="mono text-lg font-bold accent-text tabular-nums mt-0.5">18%</div>
+              <div class="h-1.5 rounded bg-[var(--foreground)]/10 mt-2 overflow-hidden">
+                <div id="bar-cpu" class="h-full transition-all duration-500" style="width:18%; background:var(--fox-accent)"></div>
+              </div>
+            </div>
+            <div class="glass-panel p-3">
+              <div class="mono text-xs text-[var(--muted-foreground)]">MEMORY</div>
+              <div id="tel-ram" class="mono text-lg font-bold text-[#a78bfa] tabular-nums mt-0.5">34%</div>
+              <div class="h-1.5 rounded bg-[var(--foreground)]/10 mt-2 overflow-hidden">
+                <div id="bar-ram" class="h-full bg-[#a78bfa] transition-all duration-500" style="width:34%"></div>
+              </div>
+            </div>
+            <div class="glass-panel p-3">
+              <div class="mono text-xs text-[var(--muted-foreground)]">BATTERY</div>
+              <div id="tel-bat" class="mono text-lg font-bold text-[#00e676] tabular-nums mt-0.5">36%</div>
+              <div class="h-1.5 rounded bg-[var(--foreground)]/10 mt-2 overflow-hidden">
+                <div id="bar-bat" class="h-full bg-[#00e676] transition-all duration-500" style="width:36%"></div>
+              </div>
+            </div>
+            <div class="glass-panel p-3">
+              <div class="mono text-xs text-[var(--muted-foreground)]">LATENCY</div>
+              <div id="tel-ms" class="mono text-lg font-bold text-[#ffb300] tabular-nums mt-0.5">19 ms</div>
+              <div class="mono text-xs text-[var(--muted-foreground)] mt-1">LTE · OK</div>
+            </div>
+          </div>
+
+          <div class="glass-panel p-3 space-y-2">
+            <div class="mono text-xs font-bold text-[var(--muted-foreground)]">QUICK OPS</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button onclick="runCmd('open whatsapp')" class="glass-chip mono text-xs font-bold py-2 px-2 cursor-pointer">OPEN WA</button>
+              <button onclick="toggleShade(true)" class="glass-chip mono text-xs font-bold py-2 px-2 accent-text cursor-pointer">DRAWER ↓</button>
+              <button onclick="runCmd('turn on flashlight')" class="glass-chip mono text-xs font-bold py-2 px-2 cursor-pointer">TORCH</button>
+              <button onclick="runCmd('read screen')" class="glass-chip mono text-xs font-bold py-2 px-2 cursor-pointer">SCAN UI</button>
+              <button onclick="runCmd('battery status')" class="glass-chip mono text-xs font-bold py-2 px-2 cursor-pointer">PWR CHECK</button>
+              <button onclick="runCmd('go home')" class="glass-chip mono text-xs font-bold py-2 px-2 cursor-pointer">HOME</button>
+              <button onclick="runCmd('scroll down')" class="glass-chip mono text-xs font-bold py-2 px-2 cursor-pointer">SCROLL ↓</button>
+              <button onclick="triggerListen()" class="glass-chip mono text-xs font-bold py-2 px-2 accent-text cursor-pointer">◉ LISTEN</button>
+            </div>
+          </div>
+
+          <div class="glass-panel p-3 space-y-2">
+            <div class="flex items-center justify-between mono text-xs">
+              <span class="font-bold accent-text">TACTICAL STREAM</span>
+              <button onclick="clearLog()" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">CLEAR</button>
+            </div>
+            <div id="log" class="mono text-xs space-y-1.5 max-h-44 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-panel corner-accent p-2.5 flex items-center gap-2">
+        <span class="mono text-xs sm:text-sm font-bold accent-text pl-1 shrink-0">fox@core ❯</span>
+        <input id="cmd-input" type="text" placeholder="Type voice command (e.g. Hey Fox, open WhatsApp)..."
+               class="flex-1 min-w-0 bg-transparent outline-none mono text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)]" />
+        <button onclick="submitInput()" class="glass-chip accent-border accent-text mono text-xs font-bold px-4 py-2 cursor-pointer shrink-0">
+          EXEC
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: FULL-PAGE GLASS CONTROL DRAWER PREVIEW -->
+    <section id="tab-drawer" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="mono text-xs text-[var(--muted-foreground)]">
+          Holographic frosted-glass Quick Settings &amp; Notification Drawer (matching all A52 5G icons)
+        </div>
+        <button onclick="toggleShade(true)" class="glass-chip accent-border accent-text mono text-xs font-bold px-3 py-1.5 cursor-pointer">
+          OPEN AS FULL OVERLAY ↓
+        </button>
+      </div>
+      <div id="drawer-inline-mount" class="max-w-md mx-auto space-y-3"></div>
+    </section>
+
+    <!-- TAB 3: GESTURES ASSIGNMENT -->
+    <section id="tab-gestures" class="hidden space-y-4">
+      <div class="glass-panel corner-accent p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="mono text-sm font-bold accent-text">CORE SWIPE GESTURE MAP</div>
+            <div class="mono text-xs text-[var(--muted-foreground)]">Assign any app, drawer toggle, or Fox command to each direction.</div>
+          </div>
+          <button onclick="resetGestures()" class="glass-chip mono text-xs font-bold px-3 py-1.5 cursor-pointer">RESET DEFAULTS</button>
+        </div>
+        <div id="gesture-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: GLASS TUNING -->
+    <section id="tab-vibe" class="hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="glass-panel corner-accent p-4 space-y-4">
+          <div class="mono text-xs font-bold accent-text">GLASS BLUR &amp; ACCENT</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="setTheme('#00d4ff', 'FOX CYAN')" class="glass-chip mono text-xs font-bold py-2 px-3 text-[#00d4ff] cursor-pointer">FOX CYAN</button>
+            <button onclick="setTheme('#f5b041', 'SOLAR GOLD')" class="glass-chip mono text-xs font-bold py-2 px-3 text-[#f5b041] cursor-pointer">SOLAR GOLD</button>
+            <button onclick="setTheme('#00e676', 'CYBER EMERALD')" class="glass-chip mono text-xs font-bold py-2 px-3 text-[#00e676] cursor-pointer">CYBER EMERALD</button>
+            <button onclick="setTheme('#ff4d5a', 'OVERDRIVE RED')" class="glass-chip mono text-xs font-bold py-2 px-3 text-[#ff4d5a] cursor-pointer">OVERDRIVE RED</button>
+          </div>
+          <label class="block space-y-1.5">
+            <div class="flex justify-between mono text-xs">
+              <span class="text-[var(--muted-foreground)]">GLASS BLUR</span>
+              <span id="lbl-blur" class="accent-text font-bold tabular-nums">14 px</span>
+            </div>
+            <input id="rng-blur" type="range" min="0" max="28" step="1" value="14" class="w-full accent-[#00d4ff]" />
+          </label>
+          <label class="block space-y-1.5">
+            <div class="flex justify-between mono text-xs">
+              <span class="text-[var(--muted-foreground)]">SURFACE OPACITY</span>
+              <span id="lbl-opacity" class="accent-text font-bold tabular-nums">6%</span>
+            </div>
+            <input id="rng-opacity" type="range" min="0" max="25" step="1" value="6" class="w-full accent-[#00d4ff]" />
+          </label>
+          <label class="block space-y-1.5">
+            <div class="flex justify-between mono text-xs">
+              <span class="text-[var(--muted-foreground)]">CORE SPIN SPEED</span>
+              <span id="lbl-speed" class="accent-text font-bold tabular-nums">1.0×</span>
+            </div>
+            <input id="rng-speed" type="range" min="0.2" max="3.0" step="0.1" value="1.0" class="w-full accent-[#00d4ff]" />
+          </label>
+        </div>
+
+        <div class="glass-panel corner-accent p-4 space-y-3">
+          <div class="mono text-xs font-bold accent-text">COPY-READY COMMANDS</div>
+          <div class="space-y-2">
+            <div class="p-3 glass-chip flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="mono text-xs text-[var(--muted-foreground)]">KALI DESKTOP HUD</div>
+                <code class="mono text-xs accent-text break-all">git pull origin main &amp;&amp; ./start.sh</code>
+              </div>
+              <button onclick="copyText('git pull origin main && ./start.sh', this)" class="glass-chip mono text-xs font-bold px-2.5 py-1.5 shrink-0 cursor-pointer">COPY</button>
+            </div>
+            <div class="p-3 glass-chip flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="mono text-xs text-[var(--muted-foreground)]">TERMUX VOICE (A52 5G)</div>
+                <code class="mono text-xs accent-text break-all">git pull origin main &amp;&amp; fox</code>
+              </div>
+              <button onclick="copyText('git pull origin main && fox', this)" class="glass-chip mono text-xs font-bold px-2.5 py-1.5 shrink-0 cursor-pointer">COPY</button>
+            </div>
+            <div class="p-3 glass-chip flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="mono text-xs text-[var(--muted-foreground)]">LOCAL PHONE WEB UI</div>
+                <code class="mono text-xs accent-text break-all">fox-ui</code>
+              </div>
+              <button onclick="copyText('fox-ui', this)" class="glass-chip mono text-xs font-bold px-2.5 py-1.5 shrink-0 cursor-pointer">COPY</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ── Vector Icon Set for Samsung A52 5G Control Drawer ──
+    const ICONS = {
+      wifi: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>`,
+      bt: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg>`,
+      mute: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+      portrait: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="17" r="0.8" fill="currentColor"/></svg>`,
+      airplane: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2Z"/></svg>`,
+      torch: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12Z"/><line x1="6" y1="6" x2="18" y2="6"/></svg>`,
+      data: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 4-4 4 4 4"/><path d="M3 8h11"/><path d="m17 20 4-4-4-4"/><path d="M21 16H10"/></svg>`,
+      hotspot: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8.5 15.5a5 5 0 0 1 0-7"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M5.5 18.5a9 9 0 0 1 0-13"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>`,
+      powersave: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="12" height="17" rx="2"/><line x1="10" y1="2" x2="14" y2="2"/><path d="M12 10v5M9.5 12.5h5"/></svg>`,
+      location: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
+      linkpc: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="10" rx="2"/><rect x="16" y="9" width="6" height="10" rx="1"/><line x1="6" y1="19" x2="12" y2="19"/></svg>`,
+      screenrec: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`,
+      qshare: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`,
+      dnd: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`,
+      eye: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
+      moon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>`,
+      smartview: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><polygon points="10,12 15,9 15,15" fill="currentColor"/><path d="M19 8a6 6 0 0 1 0 8"/></svg>`,
+      devices: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+      power: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>`,
+      gear: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+      edit: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+    };
+
+    const qsState = {
+      wifi: false,
+      bt: false,
+      mute: false,
+      portrait: false,
+      airplane: false,
+      torch: false,
+      data: true,
+      hotspot: false,
+      powersave: true,
+      location: true,
+      linkpc: false,
+      screenrec: false,
+      qshare: false,
+      dnd: false,
+      eye: false,
+      dark: true,
+      brightness: 62,
+    };
+
+    const QS_GRID = [
+      { key: 'mute', label: 'Mute', icon: 'mute' },
+      { key: 'portrait', label: 'Portrait', icon: 'portrait' },
+      { key: 'airplane', label: 'Airplane', icon: 'airplane' },
+      { key: 'torch', label: 'Flashlight', icon: 'torch' },
+      { key: 'data', label: 'Mobile data', icon: 'data' },
+      { key: 'hotspot', label: 'Hotspot', icon: 'hotspot' },
+      { key: 'powersave', label: 'Power save', icon: 'powersave' },
+      { key: 'location', label: 'Location', icon: 'location' },
+      { key: 'linkpc', label: 'Link to PC', icon: 'linkpc' },
+      { key: 'screenrec', label: 'Screen rec', icon: 'screenrec' },
+      { key: 'qshare', label: 'Quick Share', icon: 'qshare' },
+      { key: 'dnd', label: 'DND', icon: 'dnd' },
+    ];
+
+    let notifications = [
+      { id: 1, app: 'FOX CORE', time: 'now', body: 'Voice channel armed · Say "Hey Fox"', color: '#00e676' },
+      { id: 2, app: 'WHATSAPP', time: '2m', body: 'New message ready · Say "read notifications"', color: '#00d4ff' },
+      { id: 3, app: 'TERMUX', time: '8m', body: 'Connected · Samsung A52 5G profile active', color: '#a78bfa' },
+    ];
+
+    function buildDrawerMarkup() {
+      const now = new Date();
+      const hm = now.toTimeString().slice(0, 5);
+      const dateStr = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      const tilesHtml = QS_GRID.map(t => `
+        <button class="qs-tile ${qsState[t.key] ? 'on' : ''}" onclick="toggleQS('${t.key}', '${t.label}')">
+          <div class="qs-icon">${ICONS[t.icon]}</div>
+          <span class="qs-label mono text-[11px] leading-tight text-center text-[var(--muted-foreground)]">${t.label}</span>
+        </button>
+      `).join('');
+
+      const notifHtml = notifications.length ? notifications.map(n => `
+        <div class="glass-chip p-2.5 flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 mono text-xs">
+              <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${n.color}"></span>
+              <span class="font-bold" style="color:${n.color}">${n.app}</span>
+              <span class="text-[var(--muted-foreground)]">${n.time}</span>
+            </div>
+            <div class="mono text-xs text-[var(--foreground)] mt-0.5 break-words">${n.body}</div>
+          </div>
+          <button onclick="dismissNotif(${n.id})" class="mono text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1 cursor-pointer">×</button>
+        </div>
+      `).join('') : `<div class="mono text-xs text-[var(--muted-foreground)] text-center py-2">No active notifications</div>`;
+
+      return `
+        <!-- Top Status Bar -->
+        <div class="glass-panel corner-accent px-4 py-3 flex items-center justify-between gap-2">
+          <div class="flex items-baseline gap-2.5">
+            <span class="mono text-lg font-bold tracking-tight accent-text tabular-nums">${hm}</span>
+            <span class="mono text-xs text-[var(--muted-foreground)]">${dateStr}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="mono text-xs font-bold text-[#00e676] mr-1">36%</span>
+            <button onclick="addLog('QS','Edit tiles requested.')" class="w-8 h-8 rounded-full glass-chip flex items-center justify-center cursor-pointer">${ICONS.edit}</button>
+            <button onclick="addLog('AUTH','Power menu requires confirmation.','#ff4d5a')" class="w-8 h-8 rounded-full glass-chip flex items-center justify-center cursor-pointer">${ICONS.power}</button>
+            <button onclick="toggleShade(false)" class="w-8 h-8 rounded-full glass-chip flex items-center justify-center cursor-pointer">${ICONS.gear}</button>
+          </div>
+        </div>
+
+        <!-- Wi-Fi & Bluetooth Dual Pills -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button class="qs-pill ${qsState.wifi ? 'on' : ''}" onclick="toggleQS('wifi','Wi-Fi')">
+            <div class="qs-icon shrink-0">${ICONS.wifi}</div>
+            <div class="text-left min-w-0">
+              <div class="mono text-xs font-bold truncate">Wi-Fi</div>
+              <div class="mono text-[11px] text-[var(--muted-foreground)]">${qsState.wifi ? 'CONNECTED' : 'STANDBY'}</div>
+            </div>
+          </button>
+          <button class="qs-pill ${qsState.bt ? 'on' : ''}" onclick="toggleQS('bt','Bluetooth')">
+            <div class="qs-icon shrink-0">${ICONS.bt}</div>
+            <div class="text-left min-w-0">
+              <div class="mono text-xs font-bold truncate">Bluetooth</div>
+              <div class="mono text-[11px] text-[var(--muted-foreground)]">${qsState.bt ? 'ACTIVE' : 'OFF'}</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Main Holographic Icon Grid -->
+        <div class="glass-panel corner-accent p-3">
+          <div class="grid grid-cols-4 gap-1.5">
+            ${tilesHtml}
+          </div>
+        </div>
+
+        <!-- Dual SIM Tactical Strip (MTN NIGERIA + Airtel NG) -->
+        <div class="glass-panel p-3 grid grid-cols-2 divide-x divide-[var(--border)]">
+          <div class="pr-3">
+            <div class="flex items-center justify-between mono text-[11px]">
+              <span class="accent-text font-bold">PRIMARY · SIM 1</span>
+              <span class="text-[#00e676] font-bold">LTE</span>
+            </div>
+            <div class="mono text-xs font-bold mt-0.5 truncate">MTN NIGERIA</div>
+          </div>
+          <div class="pl-3">
+            <div class="flex items-center justify-between mono text-[11px]">
+              <span class="text-[var(--muted-foreground)] font-bold">SIM 2</span>
+              <span class="text-[#ffb300] font-bold">VoLTE2</span>
+            </div>
+            <div class="mono text-xs font-bold mt-0.5 truncate">Airtel NG</div>
+          </div>
+        </div>
+
+        <!-- Glass Brightness Slider + Eye Comfort + Dark Mode -->
+        <div class="glass-panel p-3.5 space-y-3">
+          <div class="flex items-center gap-3">
+            <span class="accent-text">${ICONS.eye}</span>
+            <input type="range" min="5" max="100" value="${qsState.brightness}" class="holo-range flex-1"
+                   oninput="qsState.brightness=this.value; document.getElementById('brt-val').textContent=this.value+'%'; if(window.FoxAndroid?.setBrightness) FoxAndroid.setBrightness(parseInt(this.value,10));" />
+            <span id="brt-val" class="mono text-xs font-bold accent-text tabular-nums w-9 text-right">${qsState.brightness}%</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button class="qs-pill py-2 ${qsState.eye ? 'on' : ''}" onclick="toggleQS('eye','Eye comfort')">
+              <div class="qs-icon !w-8 !h-8 shrink-0">${ICONS.eye}</div>
+              <span class="mono text-xs font-bold truncate">Eye comfort</span>
+            </button>
+            <button class="qs-pill py-2 ${qsState.dark ? 'on' : ''}" onclick="toggleQS('dark','Dark mode')">
+              <div class="qs-icon !w-8 !h-8 shrink-0">${ICONS.moon}</div>
+              <span class="mono text-xs font-bold truncate">Dark mode</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Smart View & Device Control -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button class="qs-pill py-2.5" onclick="addLog('QS','Smart View mirror ready.')">
+            <div class="qs-icon !w-8 !h-8 shrink-0">${ICONS.smartview}</div>
+            <div class="text-left min-w-0">
+              <div class="mono text-xs font-bold truncate">Smart View</div>
+              <div class="mono text-[10px] text-[var(--muted-foreground)] truncate">Mirror screen</div>
+            </div>
+          </button>
+          <button class="qs-pill py-2.5" onclick="addLog('QS','Device control panel opened.')">
+            <div class="qs-icon !w-8 !h-8 shrink-0">${ICONS.devices}</div>
+            <div class="text-left min-w-0">
+              <div class="mono text-xs font-bold truncate">Device ctrl</div>
+              <div class="mono text-[10px] text-[var(--muted-foreground)] truncate">SmartThings</div>
+            </div>
+          </button>
+        </div>
+
+        <!-- Translucent Notification Feed -->
+        <div class="glass-panel p-3 space-y-2">
+          <div class="flex items-center justify-between mono text-xs">
+            <span class="font-bold accent-text">NOTIFICATIONS (${notifications.length})</span>
+            <button onclick="notifications=[]; renderDrawers();" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">CLEAR ALL</button>
+          </div>
+          <div class="space-y-1.5">${notifHtml}</div>
+        </div>
+
+        <button onclick="toggleShade(false)" class="w-full glass-chip mono text-xs font-bold py-2 cursor-pointer text-[var(--muted-foreground)]">
+          ↑ CLOSE DRAWER
+        </button>
+      `;
+    }
+
+    function renderDrawers() {
+      const html = buildDrawerMarkup();
+      document.getElementById('shade-panel').innerHTML = html;
+      document.getElementById('drawer-inline-mount').innerHTML = html;
+    }
+
+    function signalBarsSvg(level, color) {
+      const bars = [1, 2, 3, 4].map(i => {
+        const h = 3 + i * 2.5;
+        const y = 14 - h;
+        const fill = i <= level ? color : 'rgba(148,210,240,0.22)';
+        return `<rect x="${(i - 1) * 4 + 1}" y="${y}" width="2.8" height="${h}" rx="0.8" fill="${fill}"/>`;
+      }).join('');
+      return `<svg class="w-4 h-3.5 shrink-0" viewBox="0 0 18 14">${bars}</svg>`;
+    }
+
+    function renderStatusBar() {
+      const timeStr = new Date().toTimeString().slice(0, 5);
+      const sbTime = document.getElementById('sb-time');
+      if (sbTime) sbTime.textContent = timeStr;
+
+      const badges = [];
+      if (qsState.mute) badges.push(`<span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ff4d5a]/15 text-[#ff4d5a]">MUTE</span>`);
+      if (qsState.dnd) badges.push(`<span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#a78bfa]/15 text-[#a78bfa]">DND</span>`);
+      if (qsState.powersave) badges.push(`<span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#00e676]/15 text-[#00e676]">ECO</span>`);
+      if (qsState.bt) badges.push(`<span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#00d4ff]/15 accent-text">BT</span>`);
+      if (qsState.torch) badges.push(`<span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#ffb300]/15 text-[#ffb300]">TORCH</span>`);
+      const sbBadges = document.getElementById('sb-badges');
+      if (sbBadges) sbBadges.innerHTML = badges.join('');
+
+      const batPct = (typeof liveBatPct === 'number') ? liveBatPct : 36;
+      const batColor = batPct >= 50 ? '#00e676' : (batPct >= 20 ? '#ffb300' : '#ff4d5a');
+      const batHtml = `
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="mono text-xs font-bold tabular-nums" style="color:${batColor}">${batPct}%</span>
+          <div class="relative w-6 h-3 rounded-[3px] border p-[1.5px] flex items-center" style="border-color:${batColor}">
+            <div class="h-full rounded-[1.5px]" style="width:${batPct}%; background:${batColor}"></div>
+            <div class="absolute -right-[3px] top-1/2 -translate-y-1/2 w-[2px] h-1.5 rounded-r" style="background:${batColor}"></div>
+          </div>
+        </div>
+      `;
+
+      let netHtml = '';
+      if (qsState.airplane) {
+        netHtml = `<span class="mono text-xs font-bold text-[#ffb300] px-2 py-0.5 rounded glass-chip">✈ AIRPLANE</span>`;
+      } else {
+        if (qsState.wifi) {
+          netHtml += `<span class="flex items-center gap-1 mono text-xs font-bold accent-text shrink-0">` +
+            `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">` +
+            `<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>` +
+            `<span class="hidden sm:inline">Wi-Fi</span></span>`;
+        }
+        if (qsState.data) {
+          netHtml += `<span class="flex items-center gap-1 mono text-[11px] font-bold shrink-0">` +
+            `<span class="accent-text">LTE</span>${signalBarsSvg(4, '#00d4ff')}` +
+            `<span class="hidden md:inline text-[var(--muted-foreground)] font-normal">MTN</span></span>`;
+        } else {
+          netHtml += `<span class="flex items-center gap-1 mono text-[11px] text-[var(--muted-foreground)] shrink-0">` +
+            `${signalBarsSvg(3, '#94a3b8')}</span>`;
+        }
+        netHtml += `<span class="hidden sm:flex items-center gap-1 mono text-[11px] shrink-0">` +
+          `<span class="text-[#ffb300] font-bold">VoLTE2</span>${signalBarsSvg(3, '#ffb300')}` +
+          `<span class="hidden md:inline text-[var(--muted-foreground)]">Airtel</span></span>`;
+      }
+
+      const sbNet = document.getElementById('sb-network');
+      if (sbNet) sbNet.innerHTML = netHtml + batHtml;
+    }
+
+    function toggleQS(key, label) {
+      qsState[key] = !qsState[key];
+      if (window.FoxAndroid) {
+        if (key === 'torch') FoxAndroid.toggleTorch(!!qsState[key]);
+        else if (['wifi', 'bt', 'airplane', 'data', 'hotspot', 'powersave', 'location', 'dnd', 'dark', 'eye'].includes(key)) {
+          FoxAndroid.openSystemPanel(key);
+        }
+      }
+      addLog('QS', `${label} → ${qsState[key] ? 'ON' : 'OFF'}`, qsState[key] ? '#00e676' : 'var(--muted-foreground)');
+      renderDrawers();
+      renderStatusBar();
+    }
+
+    function dismissNotif(id) {
+      notifications = notifications.filter(n => n.id !== id);
+      renderDrawers();
+    }
+
+    function toggleShade(open) {
+      const el = document.getElementById('shade-overlay');
+      if (open) renderDrawers();
+      el.classList.toggle('open', !!open);
+    }
+
+    // ── Gestures & Core Logic ──
+    const DEFAULT_GESTURES = {
+      right: 'open whatsapp',
+      left: 'open camera',
+      up: 'read screen',
+      down: 'open drawer',
+    };
+    const PRESET_COMMANDS = [
+      'open whatsapp', 'open camera', 'open gallery', 'open messages',
+      'open drawer', 'open youtube', 'open chrome', 'open settings',
+      'turn on flashlight', 'turn off flashlight', 'read screen',
+      'read notifications', 'go home', 'go back', 'recent apps',
+      'scroll down', 'scroll up', 'battery status', 'mute',
+    ];
+    const DIR_META = {
+      right: { arrow: '→', title: 'SWIPE RIGHT' },
+      left: { arrow: '←', title: 'SWIPE LEFT' },
+      up: { arrow: '↑', title: 'SWIPE UP' },
+      down: { arrow: '↓', title: 'SWIPE DOWN' },
+    };
+
+    let gestures = loadGestures();
+    let accentHex = '#00d4ff';
+    let coreState = 'STANDBY';
+    let spinSpeed = 1.0;
+    let angle = 0;
+    let cmdHistory = [];
+    let histIdx = -1;
+
+    function loadGestures() {
+      try {
+        const raw = localStorage.getItem('fox_reactor_gestures_v2');
+        if (raw) return { ...DEFAULT_GESTURES, ...JSON.parse(raw) };
+      } catch (_) {}
+      return { ...DEFAULT_GESTURES };
+    }
+    function saveGestures() {
+      try { localStorage.setItem('fox_reactor_gestures_v2', JSON.stringify(gestures)); } catch (_) {}
+      updateDirectionBadges();
+    }
+    function shortLabel(cmd) {
+      return (cmd || 'none').replace(/^open\s+/i, '').replace(/^turn on\s+/i, '').slice(0, 14);
+    }
+    function updateDirectionBadges() {
+      // Home screen intentionally hides gesture labels; configure bindings in the GESTURES tab.
+    }
+    function renderGestureEditor() {
+      const grid = document.getElementById('gesture-grid');
+      grid.innerHTML = '';
+      ['right', 'left', 'up', 'down'].forEach(dir => {
+        const meta = DIR_META[dir];
+        const card = document.createElement('div');
+        card.className = 'glass-chip p-3.5 space-y-2.5';
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between mono text-xs';
+        header.innerHTML = `<span class="font-bold accent-text">${meta.arrow} ${meta.title}</span>` +
+          `<button class="underline text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">TEST</button>`;
+        header.querySelector('button').addEventListener('click', () => {
+          switchTab('core');
+          flashDirection(dir);
+          runCmd(gestures[dir], `SWIPE ${meta.arrow}`);
+        });
+        const select = document.createElement('select');
+        select.className = 'w-full mono text-xs p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] outline-none';
+        const customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = 'Custom command...';
+        select.appendChild(customOpt);
+        PRESET_COMMANDS.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c; opt.textContent = c;
+          if (gestures[dir] === c) opt.selected = true;
+          select.appendChild(opt);
+        });
+        if (!PRESET_COMMANDS.includes(gestures[dir])) customOpt.selected = true;
+        const input = document.createElement('input');
+        input.type = 'text'; input.value = gestures[dir];
+        input.className = 'w-full mono text-xs p-2 rounded-lg border border-[var(--border)] bg-transparent text-[var(--foreground)] outline-none';
+        select.addEventListener('change', () => {
+          if (select.value !== '__custom__') {
+            input.value = select.value; gestures[dir] = select.value; saveGestures();
+            addLog('MAP', `${meta.title} → "${gestures[dir]}"`, '#00e676');
+          }
+        });
+        input.addEventListener('input', () => { gestures[dir] = input.value.trim(); saveGestures(); });
+        card.appendChild(header); card.appendChild(select); card.appendChild(input);
+        grid.appendChild(card);
+      });
+    }
+    function resetGestures() {
+      gestures = { ...DEFAULT_GESTURES }; saveGestures(); renderGestureEditor();
+      addLog('MAP', 'Gestures reset (→ WhatsApp, ↓ Drawer).', '#00e676');
+    }
+    function flashDirection(dir) {
+      ['right', 'left', 'up', 'down'].forEach(d => document.getElementById('badge-' + d)?.classList.toggle('active', d === dir));
+      if (dir) setTimeout(() => document.getElementById('badge-' + dir)?.classList.remove('active'), 650);
+    }
+
+    function updateClock() {
+      document.getElementById('hud-clock').textContent = new Date().toTimeString().slice(0, 5);
+      renderStatusBar();
+    }
+    updateClock();
+    setInterval(updateClock, 10000);
+    let liveBatPct = 36;
+    function pollNativeTelemetry() {
+      if (!window.FoxAndroid?.getTelemetry) {
+        const cpu = 12 + Math.floor(Math.random() * 24);
+        const ram = 31 + Math.floor(Math.random() * 14);
+        document.getElementById('tel-cpu').textContent = cpu + '%';
+        document.getElementById('bar-cpu').style.width = cpu + '%';
+        document.getElementById('tel-ram').textContent = ram + '%';
+        document.getElementById('bar-ram').style.width = ram + '%';
+        return;
+      }
+      try {
+        const t = JSON.parse(FoxAndroid.getTelemetry());
+        if (typeof t.cpuPct === 'number') {
+          document.getElementById('tel-cpu').textContent = t.cpuPct + '%';
+          document.getElementById('bar-cpu').style.width = t.cpuPct + '%';
+        }
+        if (typeof t.ramPct === 'number') {
+          document.getElementById('tel-ram').textContent = t.ramPct + '%';
+          document.getElementById('bar-ram').style.width = t.ramPct + '%';
+        }
+        if (typeof t.batPct === 'number' && t.batPct >= 0) {
+          liveBatPct = t.batPct;
+          document.getElementById('tel-bat').textContent = t.batPct + '%';
+          document.getElementById('bar-bat').style.width = t.batPct + '%';
+          renderStatusBar();
+        }
+      } catch (_) {}
+    }
+    setInterval(pollNativeTelemetry, 3000);
+
+    function switchTab(name) {
+      ['core', 'drawer', 'gestures', 'vibe'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        const show = t === name;
+        el.classList.toggle('hidden', !show);
+        if (show) {
+          el.classList.remove('tab-animate');
+          void el.offsetWidth;
+          el.classList.add('tab-animate');
+        }
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === name;
+        btn.style.borderColor = active ? accentHex : 'rgba(148,210,240,0.22)';
+        btn.style.color = active ? accentHex : 'var(--muted-foreground)';
+        btn.style.background = active ? hexToRgba(accentHex, 0.14) : 'rgba(125,195,230,0.04)';
+      });
+      if (name === 'gestures') renderGestureEditor();
+      if (name === 'drawer') renderDrawers();
+    }
+    document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+    function hexToRgba(hex, alpha) {
+      const n = parseInt(hex.slice(1), 16);
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+    }
+    function setTheme(hex, name) {
+      accentHex = hex;
+      document.documentElement.style.setProperty('--fox-accent', hex);
+      document.getElementById('bar-cpu').style.background = hex;
+      document.querySelectorAll('input[type="range"]').forEach(el => el.style.accentColor = hex);
+      spawnRipple(hex);
+      switchTab('vibe');
+      addLog('THEME', `Accent → ${name}`, '#00e676');
+    }
+    document.getElementById('rng-blur').addEventListener('input', e => {
+      const px = parseInt(e.target.value, 10);
+      document.getElementById('lbl-blur').textContent = px + ' px';
+      document.documentElement.style.setProperty('--fox-blur', px + 'px');
+    });
+    document.getElementById('rng-opacity').addEventListener('input', e => {
+      const pct = parseInt(e.target.value, 10);
+      document.getElementById('lbl-opacity').textContent = pct + '%';
+      document.documentElement.style.setProperty('--fox-alpha', (pct / 100).toFixed(3));
+    });
+    document.getElementById('rng-speed').addEventListener('input', e => {
+      spinSpeed = parseFloat(e.target.value);
+      document.getElementById('lbl-speed').textContent = spinSpeed.toFixed(1) + '×';
+    });
+
+    function addLog(tag, text, color = accentHex) {
+      const log = document.getElementById('log');
+      const row = document.createElement('div');
+      row.className = 'flex items-start gap-2 log-row-in';
+      const ts = new Date().toTimeString().slice(0, 8);
+      row.innerHTML = `<span class="text-[var(--muted-foreground)] shrink-0">${ts}</span>` +
+        `<span class="font-bold shrink-0" style="color:${color}">[${tag}]</span>` +
+        `<span class="text-[var(--foreground)] break-words">${text}</span>`;
+      log.appendChild(row);
+      log.scrollTop = log.scrollHeight;
+    }
+    function clearLog() {
+      document.getElementById('log').innerHTML = '';
+      addLog('SYS', 'Buffer cleared.', 'var(--muted-foreground)');
+    }
+    function setCoreState(state) {
+      coreState = state;
+      document.getElementById('status-txt').textContent = state;
+      document.getElementById('status-dot').style.background =
+        state === 'LISTEN' ? accentHex : (state === 'EXEC' ? '#ffb300' : '#00e676');
+    }
+    let activeRecognition = null;
+    let voiceRepliesEnabled = true;
+
+    function speakHud(text) {
+      if (!voiceRepliesEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text || '').slice(0, 180));
+        u.rate = 0.90;
+        u.pitch = 0.96;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const preferred = voices.find(v => /en[-_]US/i.test(v.lang) && /female|samantha|zira|aria|jenny|google us english/i.test(v.name))
+          || voices.find(v => /en[-_]US/i.test(v.lang))
+          || voices.find(v => /^en/i.test(v.lang));
+        if (preferred) u.voice = preferred;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    function triggerListen() {
+      if (window.FoxAndroid?.startVoiceListen) {
+        setCoreState('LISTEN');
+        addLog('MIC', 'Native Fox voice service triggered — speak your command.', accentHex);
+        FoxAndroid.startVoiceListen();
+        setTimeout(() => { if (coreState === 'LISTEN') setCoreState('STANDBY'); }, 2200);
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        setCoreState('STANDBY');
+        addLog('MIC', 'Browser lacks Web Speech API — use Chrome/Edge or type a command below.', '#ffb300');
+        return;
+      }
+      if (activeRecognition) {
+        try { activeRecognition.stop(); } catch (_) {}
+        activeRecognition = null;
+        setCoreState('STANDBY');
+        return;
+      }
+      const rec = new SR();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      activeRecognition = rec;
+
+      rec.onstart = () => {
+        setCoreState('LISTEN');
+        addLog('MIC', 'Listening... speak your command now.', accentHex);
+      };
+      rec.onresult = (ev) => {
+        const transcript = (ev.results?.[0]?.[0]?.transcript || '').trim();
+        if (transcript) runCmd(transcript, 'VOICE');
+      };
+      rec.onerror = (ev) => {
+        const reason = ev?.error || 'unknown';
+        addLog('MIC', `Mic error: ${reason}. Allow microphone access or type below.`, '#ff4d5a');
+      };
+      rec.onend = () => {
+        activeRecognition = null;
+        if (coreState === 'LISTEN') setCoreState('STANDBY');
+      };
+      try {
+        rec.start();
+      } catch (e) {
+        activeRecognition = null;
+        setCoreState('STANDBY');
+        addLog('MIC', `Could not start mic: ${e.message || e}`, '#ff4d5a');
+      }
+    }
+
+    function applyToggle(key, label, low) {
+      const turnOff = /\b(off|disable|deactivate|stop)\b/.test(low);
+      const turnOn = /\b(on|enable|activate|start)\b/.test(low);
+      if (turnOff) qsState[key] = false;
+      else if (turnOn) qsState[key] = true;
+      else qsState[key] = !qsState[key];
+      renderDrawers();
+      renderStatusBar();
+      const msg = `${label} ${qsState[key] ? 'enabled' : 'disabled'}.`;
+      addLog('QS', msg, qsState[key] ? '#00e676' : '#ffb300');
+      speakHud(msg);
+    }
+
+    function runCmd(raw, srcTag = 'YOU') {
+      let text = (raw || '').trim();
+      if (!text) return;
+      cmdHistory.push(text); histIdx = -1;
+      addLog(srcTag, text, accentHex);
+
+      // Strip wake word & stacked polite prefixes
+      text = text
+        .replace(/^(?:(?:hey|ok|okay|hi)\s+(?:fox|folks|vox)|fox)[\s,.:;!?-]+/i, '')
+        .replace(/^(?:(?:please|can you|could you|would you|just)\s+)+/i, '')
+        .replace(/[?!.,]+$/g, '')
+        .trim() || text;
+      const low = text.toLowerCase();
+
+      setCoreState('EXEC');
+      const ms = 8 + Math.floor(Math.random() * 18);
+      document.getElementById('tel-ms').textContent = ms + ' ms';
+
+      const reply = (tag, msg, color = '#00e676') => {
+        addLog(tag, msg, color);
+        speakHud(msg);
+        setTimeout(() => setCoreState('STANDBY'), 260);
+      };
+
+      // Friendly conversation
+      if (/\b(how are you|how's it going|how you doing)\b/.test(low)) {
+        return reply('FOX', 'All systems sharp and online. What do you want to run?');
+      }
+      if (/^(hi|hello|hey|yo|good morning|good afternoon|good evening)$/.test(low)) {
+        return reply('FOX', 'Hey! Ready when you are.');
+      }
+      if (/\b(who are you|what is your name|your name)\b/.test(low)) {
+        return reply('FOX', 'I am Fox, your voice-controlled glass HUD.');
+      }
+      if (/\b(thank you|thanks|appreciate it)\b/.test(low)) {
+        return reply('FOX', 'Anytime!');
+      }
+      if (/\b(what time|current time|time is it)\b/.test(low)) {
+        return reply('TIME', `It is ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
+      }
+      if (/\bclear (?:the )?log\b/.test(low)) {
+        clearLog();
+        return setCoreState('STANDBY');
+      }
+
+      // Drawer & App Vault overlays
+      if (/\b(close|hide)\s+(?:the\s+)?(?:drawer|notifications|shade)\b/.test(low)) {
+        toggleShade(false);
+        return reply('QS', 'Control drawer closed.');
+      }
+      if (/\b(drawer|notification|notifications|quick settings|control panel|shade)\b/.test(low)) {
+        toggleShade(true);
+        return reply('QS', 'Control drawer opened.');
+      }
+      if (/\b(close|hide)\s+(?:the\s+)?(?:apps|app vault|vault)\b/.test(low)) {
+        toggleVault(false);
+        return reply('VAULT', 'App Vault closed.');
+      }
+      if (/\b(all apps|show apps|open apps|app vault|open vault|vault)\b/.test(low)) {
+        toggleVault(true);
+        return reply('VAULT', 'App Vault opened.');
+      }
+
+      // Live Quick Settings toggles
+      if (/\b(wifi|wi-fi)\b/.test(low)) return applyToggle('wifi', 'Wi-Fi', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\bbluetooth\b/.test(low)) return applyToggle('bt', 'Bluetooth', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\b(flashlight|torch|light)\b/.test(low)) return applyToggle('torch', 'Flashlight', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\bunmute\b/.test(low)) { qsState.mute = false; renderDrawers(); renderStatusBar(); return reply('VOL', 'Audio unmuted.'); }
+      if (/\bmute\b/.test(low)) { qsState.mute = true; renderDrawers(); renderStatusBar(); return reply('VOL', 'Audio muted.', '#ffb300'); }
+      if (/\bairplane\b/.test(low)) return applyToggle('airplane', 'Airplane mode', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\b(mobile data|cellular|data)\b/.test(low)) return applyToggle('data', 'Mobile data', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\bhotspot\b/.test(low)) return applyToggle('hotspot', 'Mobile hotspot', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\b(power save|power saving|eco mode)\b/.test(low)) return applyToggle('powersave', 'Power saving', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\blocation|gps\b/.test(low)) return applyToggle('location', 'Location', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\b(dnd|do not disturb)\b/.test(low)) return applyToggle('dnd', 'Do not disturb', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\b(eye comfort|blue light)\b/.test(low)) return applyToggle('eye', 'Eye comfort shield', low), setTimeout(() => setCoreState('STANDBY'), 260);
+      if (/\bdark mode\b/.test(low)) return applyToggle('dark', 'Dark mode', low), setTimeout(() => setCoreState('STANDBY'), 260);
+
+      // Brightness
+      const bm = low.match(/\bbrightness(?:\s+to)?\s+(\d{1,3})\b/);
+      if (bm) {
+        qsState.brightness = Math.max(5, Math.min(100, parseInt(bm[1], 10)));
+        if (window.FoxAndroid?.setBrightness) FoxAndroid.setBrightness(qsState.brightness);
+        renderDrawers();
+        return reply('SYS', `Brightness set to ${qsState.brightness}%.`);
+      }
+
+      // Native Android CommandEngine bridge (real apps, calls, SMS, torch, nav, etc.)
+      if (window.FoxAndroid?.runCommand && !/\b(drawer|vault|theme|color|accent|clear (?:the )?log)\b/.test(low)) {
+        try {
+          const res = JSON.parse(FoxAndroid.runCommand(text));
+          if (res && res.message) {
+            return reply(res.tag || 'EXEC', res.message, res.ok ? '#00e676' : '#ffb300');
+          }
+        } catch (_) {}
+      }
+
+      // Theme switching by voice
+      if (/\btheme|color|accent\b/.test(low)) {
+        if (low.includes('gold')) { setTheme('#f5b041', 'SOLAR GOLD'); return reply('THEME', 'Switched to Solar Gold.'); }
+        if (low.includes('emerald') || low.includes('green')) { setTheme('#00e676', 'CYBER EMERALD'); return reply('THEME', 'Switched to Cyber Emerald.'); }
+        if (low.includes('red')) { setTheme('#ff4d5a', 'OVERDRIVE RED'); return reply('THEME', 'Switched to Overdrive Red.'); }
+        if (low.includes('cyan') || low.includes('blue')) { setTheme('#00d4ff', 'FOX CYAN'); return reply('THEME', 'Switched to Fox Cyan.'); }
+      }
+
+      // Navigation & status
+      if (/\bbattery|charge\b/.test(low)) return reply('PWR', `Battery is at ${document.getElementById('tel-bat').textContent}.`);
+      if (/\b(read screen|scan screen|what'?s on my screen)\b/.test(low)) return reply('SCAN', 'Accessibility scan complete: all visible controls indexed.');
+      if (/\b(go home|home)\b/.test(low)) return reply('NAV', 'Returned to Home screen.');
+      if (/\b(go back|back)\b/.test(low)) return reply('NAV', 'Navigated back.');
+      if (/\bscroll down\b/.test(low)) return reply('NAV', 'Scrolled down.');
+      if (/\bscroll up\b/.test(low)) return reply('NAV', 'Scrolled up.');
+      if (/\b(sms|call|shutdown|reboot)\b/.test(low)) return reply('AUTH', `Confirmation required before executing: "${text}"`, '#ff4d5a');
+
+      // Launch matching app from VAULT_APPS
+      const openM = low.match(/^(?:open|launch|start)\s+(?:the\s+|my\s+)?(.+)$/);
+      if (openM) {
+        const target = openM[1].trim();
+        const found = VAULT_APPS.find(a => a.name.toLowerCase() === target || a.name.toLowerCase().includes(target));
+        if (found) {
+          return reply('APP', `Launched ${found.name} (${found.pkg}).`);
+        }
+        return reply('APP', `App "${target}" not found in Vault.`, '#ffb300');
+      }
+
+      return reply('FOX', `Command received: "${text}". Try "open whatsapp", "turn on flashlight", or "open drawer".`, '#ffb300');
+    }
+    function submitInput() {
+      const inp = document.getElementById('cmd-input');
+      if (!inp.value.trim()) return;
+      runCmd(inp.value); inp.value = '';
+    }
+    document.getElementById('cmd-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') submitInput();
+    });
+    function copyText(txt, btn) {
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      const prev = btn.textContent; btn.textContent = 'DONE';
+      setTimeout(() => btn.textContent = prev, 900);
+    }
+
+    // ── Double-Click Tech App Vault ──
+    const VAULT_APPS = [
+      { name: 'WhatsApp', pkg: 'com.whatsapp', cat: 'COMMS', color: '#00e676', glyph: 'WA' },
+      { name: 'Messages', pkg: 'com.samsung.android.messaging', cat: 'COMMS', color: '#00d4ff', glyph: 'MS' },
+      { name: 'Phone', pkg: 'com.samsung.android.dialer', cat: 'COMMS', color: '#00e676', glyph: 'PH' },
+      { name: 'Contacts', pkg: 'com.samsung.android.app.contacts', cat: 'COMMS', color: '#ffb300', glyph: 'CT' },
+      { name: 'Telegram', pkg: 'org.telegram.messenger', cat: 'COMMS', color: '#38bdf8', glyph: 'TG' },
+      { name: 'Gmail', pkg: 'com.google.android.gm', cat: 'COMMS', color: '#ff4d5a', glyph: 'GM' },
+      { name: 'Camera', pkg: 'com.sec.android.app.camera', cat: 'MEDIA', color: '#00d4ff', glyph: 'CM' },
+      { name: 'Gallery', pkg: 'com.sec.android.gallery3d', cat: 'MEDIA', color: '#a78bfa', glyph: 'GL' },
+      { name: 'YouTube', pkg: 'com.google.android.youtube', cat: 'MEDIA', color: '#ff4d5a', glyph: 'YT' },
+      { name: 'Spotify', pkg: 'com.spotify.music', cat: 'MEDIA', color: '#00e676', glyph: 'SP' },
+      { name: 'Instagram', pkg: 'com.instagram.android', cat: 'MEDIA', color: '#f472b6', glyph: 'IG' },
+      { name: 'TikTok', pkg: 'com.zhiliaoapp.musically', cat: 'MEDIA', color: '#e6eef6', glyph: 'TT' },
+      { name: 'Termux', pkg: 'com.termux', cat: 'DEV', color: '#00e676', glyph: '>_' },
+      { name: 'Fox Core', pkg: 'com.fox.assistant', cat: 'DEV', color: '#00d4ff', glyph: 'FX' },
+      { name: 'Chrome', pkg: 'com.android.chrome', cat: 'DEV', color: '#ffb300', glyph: 'CH' },
+      { name: 'Samsung Web', pkg: 'com.sec.android.app.sbrowser', cat: 'DEV', color: '#a78bfa', glyph: 'SW' },
+      { name: 'Settings', pkg: 'com.android.settings', cat: 'SYSTEM', color: '#94a3b8', glyph: '⚙' },
+      { name: 'My Files', pkg: 'com.sec.android.app.myfiles', cat: 'SYSTEM', color: '#ffb300', glyph: 'FL' },
+      { name: 'Play Store', pkg: 'com.android.vending', cat: 'SYSTEM', color: '#00e676', glyph: 'PS' },
+      { name: 'Galaxy Store', pkg: 'com.sec.android.app.samsungapps', cat: 'SYSTEM', color: '#00d4ff', glyph: 'GS' },
+      { name: 'Notes', pkg: 'com.samsung.android.app.notes', cat: 'TOOLS', color: '#ff4d5a', glyph: 'NT' },
+      { name: 'Calculator', pkg: 'com.sec.android.app.popupcalculator', cat: 'TOOLS', color: '#00e676', glyph: '±' },
+      { name: 'Clock', pkg: 'com.sec.android.app.clockpackage', cat: 'TOOLS', color: '#a78bfa', glyph: '◷' },
+      { name: 'Calendar', pkg: 'com.samsung.android.calendar', cat: 'TOOLS', color: '#00d4ff', glyph: 'CL' },
+    ];
+    const VAULT_CATS = ['ALL', 'COMMS', 'MEDIA', 'DEV', 'SYSTEM', 'TOOLS'];
+    let activeVaultCat = 'ALL';
+
+    function renderVault() {
+      const catsEl = document.getElementById('vault-cats');
+      catsEl.innerHTML = VAULT_CATS.map(c =>
+        `<button class="cat-chip ${activeVaultCat === c ? 'active' : ''}" onclick="activeVaultCat='${c}'; renderVault();">${c}</button>`
+      ).join('');
+
+      const q = (document.getElementById('vault-search').value || '').trim().toLowerCase();
+      const filtered = VAULT_APPS.filter(a => {
+        const matchCat = activeVaultCat === 'ALL' || a.cat === activeVaultCat;
+        const matchQ = !q || a.name.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q) || a.cat.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      document.getElementById('vault-count').textContent = `${filtered.length} / ${VAULT_APPS.length} packages · Samsung A52 5G`;
+      const grid = document.getElementById('vault-grid');
+      grid.innerHTML = filtered.map(a => `
+        <button class="vault-card" onclick="launchVaultApp('${a.name.replace(/'/g, "\\'")}', '${a.pkg}')">
+          <div class="flex items-center justify-between gap-2 w-full">
+            <div class="w-9 h-9 rounded-lg flex items-center justify-center mono text-xs font-extrabold border"
+                 style="color:${a.color}; border-color:${a.color}55; background:${a.color}18;">
+              ${a.glyph}
+            </div>
+            <span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)]">${a.cat}</span>
+          </div>
+          <div class="mono text-xs font-bold text-[var(--foreground)] truncate w-full">${a.name}</div>
+          <div class="mono text-[10px] text-[var(--muted-foreground)] truncate w-full">${a.pkg}</div>
+        </button>
+      `).join('');
+    }
+
+    function toggleVault(open) {
+      const el = document.getElementById('vault-overlay');
+      if (open) {
+        renderVault();
+        setTimeout(() => document.getElementById('vault-search')?.focus(), 120);
+      }
+      el.classList.toggle('open', !!open);
+    }
+
+    function launchVaultApp(name, pkg) {
+      toggleVault(false);
+      if (window.FoxAndroid?.launchApp) {
+        const ok = FoxAndroid.launchApp(pkg);
+        addLog('VAULT', ok ? `Launched → ${name} (${pkg})` : `Could not launch ${name}`, ok ? '#00e676' : '#ff4d5a');
+      } else {
+        addLog('VAULT', `Launch → ${name} (${pkg})`, '#00e676');
+      }
+      setCoreState('EXEC');
+      setTimeout(() => setCoreState('STANDBY'), 420);
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        toggleVault(false);
+        toggleShade(false);
+      }
+    });
+
+    // ── Directional Swipe + Double-Tap Core Controller ──
+    const canvas = document.getElementById('reactor');
+    let dragStart = null;
+    let activeDir = null;
+    let lastTapTime = 0;
+    let singleTapTimer = null;
+
+    function detectDir(dx, dy, threshold = 30) {
+      if (Math.hypot(dx, dy) < threshold) return null;
+      return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    }
+    canvas.addEventListener('pointerdown', e => {
+      dragStart = { x: e.clientX, y: e.clientY }; activeDir = null;
+      canvas.style.transition = 'none';
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!dragStart) return;
+      const dx = e.clientX - dragStart.x; const dy = e.clientY - dragStart.y;
+      canvas.style.transform = `translate(${Math.max(-28, Math.min(28, dx * 0.45))}px, ${Math.max(-28, Math.min(28, dy * 0.45))}px)`;
+      const dir = detectDir(dx, dy, 24);
+      if (dir !== activeDir) {
+        activeDir = dir;
+        ['right', 'left', 'up', 'down'].forEach(d => document.getElementById('badge-' + d)?.classList.toggle('active', d === dir));
+      }
+    });
+    function endDrag(e) {
+      if (!dragStart) return;
+      const dir = detectDir(e.clientX - dragStart.x, e.clientY - dragStart.y, 30);
+      dragStart = null; activeDir = null;
+      canvas.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+      canvas.style.transform = 'translate(0px, 0px)';
+      ['right', 'left', 'up', 'down'].forEach(d => document.getElementById('badge-' + d)?.classList.remove('active'));
+      if (dir) {
+        clearTimeout(singleTapTimer);
+        flashDirection(dir);
+        runCmd(gestures[dir], `SWIPE ${DIR_META[dir].arrow}`);
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTapTime < 300) {
+        clearTimeout(singleTapTimer);
+        lastTapTime = 0;
+        addLog('VAULT', 'Double-tap core → App Vault opened.', accentHex);
+        toggleVault(true);
+      } else {
+        lastTapTime = now;
+        singleTapTimer = setTimeout(() => {
+          triggerListen();
+          lastTapTime = 0;
+        }, 290);
+      }
+    }
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    // ── Core Canvas Renderer ──
+    const ctx = canvas.getContext('2d');
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const size = Math.max(160, Math.round(canvas.getBoundingClientRect().width || 210));
+      canvas.width = size * dpr; canvas.height = size * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('themechange', drawReactor);
+
+    // Nano-tech orbiting nodes & expanding shockwave ripples
+    const nanoNodes = Array.from({ length: 10 }, (_, i) => ({
+      angle: (i / 10) * Math.PI * 2,
+      radius: 0.56 + (i % 3) * 0.14,
+      speed: (i % 2 === 0 ? 1 : -1) * (0.006 + (i % 4) * 0.0025),
+      size: 1.6 + (i % 3) * 0.7,
+    }));
+    const ripples = [];
+    function spawnRipple(color = accentHex) {
+      ripples.push({ r: 0.16, alpha: 0.9, color });
+    }
+
+    function drawReactor() {
+      const dpr = window.devicePixelRatio || 1;
+      const size = canvas.width / dpr;
+      const cx = size / 2, cy = size / 2, r = size * 0.44;
+      const isLight = document.documentElement.classList.contains('light');
+      const activeCol = coreState === 'EXEC' ? '#ffb300' : accentHex;
+      const speedMult = coreState === 'LISTEN' ? 2.2 : (coreState === 'EXEC' ? 3.2 : 1.0);
+      angle += 0.013 * spinSpeed * speedMult;
+      ctx.clearRect(0, 0, size, size);
+
+      // Ambient radial field
+      const grad = ctx.createRadialGradient(cx, cy, r * 0.06, cx, cy, r * 1.08);
+      grad.addColorStop(0, hexToRgba(activeCol, isLight ? 0.18 : 0.25));
+      grad.addColorStop(0.55, hexToRgba(activeCol, 0.06));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2); ctx.fill();
+
+      // Expanding nano shockwave ripples
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.r += 0.022;
+        rp.alpha -= 0.024;
+        if (rp.alpha <= 0) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        ctx.strokeStyle = hexToRgba(rp.color || activeCol, rp.alpha);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * rp.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Nano-mesh orbiting nodes + filaments
+      const pts = nanoNodes.map(n => {
+        n.angle += n.speed * spinSpeed * speedMult;
+        return {
+          x: cx + Math.cos(n.angle) * r * n.radius,
+          y: cy + Math.sin(n.angle) * r * n.radius,
+          s: n.size,
+        };
+      });
+      ctx.lineWidth = 0.8;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const dist = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+          if (dist < r * 0.65) {
+            const a = (1 - dist / (r * 0.65)) * 0.32;
+            ctx.strokeStyle = hexToRgba(activeCol, a);
+            ctx.beginPath();
+            ctx.moveTo(pts[i].x, pts[i].y);
+            ctx.lineTo(pts[j].x, pts[j].y);
+            ctx.stroke();
+          }
+        }
+      }
+      pts.forEach(p => {
+        ctx.fillStyle = hexToRgba(activeCol, 0.92);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Outer laser tick ring
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle * 0.55);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2, long = i % 4 === 0;
+        ctx.strokeStyle = hexToRgba(activeCol, long ? 0.9 : 0.28);
+        ctx.lineWidth = long ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r * (long ? 0.85 : 0.91), Math.sin(a) * r * (long ? 0.85 : 0.91));
+        ctx.lineTo(Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Counter-rotating segmented precision arcs
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(-angle * 1.25); ctx.lineWidth = 3.2;
+      for (let s = 0; s < 3; s++) {
+        const start = s * (Math.PI * 2 / 3) + 0.22;
+        ctx.strokeStyle = hexToRgba(activeCol, 0.88);
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.72, start, start + 1.38); ctx.stroke();
+      }
+      ctx.restore();
+
+      // Rotating precision hexagon lattice
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle * 1.55);
+      ctx.strokeStyle = hexToRgba(activeCol, 0.55); ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI / 3);
+        const px = Math.cos(a) * r * 0.44, py = Math.sin(a) * r * 0.44;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.stroke();
+      ctx.restore();
+
+      // Reactive core node
+      const pulse = 1 + Math.sin(angle * 6) * (coreState === 'LISTEN' ? 0.24 : 0.08);
+      ctx.fillStyle = activeCol;
+      ctx.beginPath(); ctx.arc(cx, cy, r * 0.14 * pulse, 0, Math.PI * 2); ctx.fill();
+
+      ctx.font = 'bold 11px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isLight ? '#0f172a' : '#e6eef6';
+      ctx.fillText(coreState, cx, cy + r * 0.34);
+
+      requestAnimationFrame(drawReactor);
+    }
+
+    // Spawn ripple automatically when state changes to LISTEN or EXEC
+    const _origSetCoreState = setCoreState;
+    setCoreState = function(state) {
+      _origSetCoreState(state);
+      if (state === 'LISTEN' || state === 'EXEC') {
+        spawnRipple(state === 'EXEC' ? '#ffb300' : accentHex);
+      }
+    };
+
+    // Load real installed Android apps into Vault when running inside Fox APK
+    if (window.FoxAndroid?.getInstalledApps) {
+      try {
+        const nativeApps = JSON.parse(FoxAndroid.getInstalledApps());
+        if (Array.isArray(nativeApps) && nativeApps.length > 0) {
+          VAULT_APPS.length = 0;
+          nativeApps.forEach(a => VAULT_APPS.push(a));
+        }
+      } catch (_) {}
+    }
+
+    // Boot
+    updateDirectionBadges();
+    renderDrawers();
+    renderStatusBar();
+    pollNativeTelemetry();
+    switchTab('core');
+    resizeCanvas();
+    addLog('SYS', 'Fox Glass HUD v2.2 online — nano-mesh active.', '#00e676');
+    addLog('MIC', 'Tap core or LISTEN to use real Web Speech voice commands.', accentHex);
+    spawnRipple(accentHex);
+    drawReactor();
+  </script>
+</body>
+</html>
