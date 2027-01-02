@@ -163,7 +163,7 @@ class FoxLauncherActivity : Activity() {
         // Hairline divider
         root.addView(TextView(this).apply {
             setBackgroundColor(border)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.MATCH_PARENT, dp(1)).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
                 topMargin = dp(12)
                 bottomMargin = dp(10)
             }
