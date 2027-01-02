@@ -63,6 +63,41 @@ class FoxLauncherActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun launchVoiceServiceNow() {
+        try {
+            val svc = Intent(this, FoxVoiceService::class.java).apply {
+                action = FoxVoiceService.ACTION_LISTEN_NOW
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc)
+            } else {
+                startService(svc)
+            }
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2001) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                launchVoiceServiceNow()
+            } else {
+                webView.evaluateJavascript(
+                    "addLog('MIC','Microphone permission denied — enable it in Settings to use Fox Voice.','#ff4d5a');",
+                    null
+                )
+            }
+        }
+    }
+
     private fun categorizeApp(name: String, pkg: String): Pair<String, String> {
         val low = "$name $pkg".lowercase()
         return when {
@@ -206,20 +241,45 @@ class FoxLauncherActivity : Activity() {
 
         @JavascriptInterface
         fun startVoiceListen() {
-            try {
-                val svc = Intent(ctx, FoxVoiceService::class.java).apply {
-                    action = FoxVoiceService.ACTION_LISTEN_NOW
+            runOnUiThread {
+                val hasMic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (!hasMic) {
+                    val perms = if (Build.VERSION.SDK_INT >= 33) {
+                        arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        arrayOf(android.Manifest.permission.RECORD_AUDIO)
+                    }
+                    requestPermissions(perms, 2001)
+                    webView.evaluateJavascript(
+                        "addLog('MIC','Please allow Microphone permission to start Fox Voice.','#ffb300');",
+                        null
+                    )
+                    return@runOnUiThread
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(svc)
+                launchVoiceServiceNow()
+            }
+        }
+
+        @JavascriptInterface
+        fun vibrate(ms: Int) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
+                    vm.defaultVibrator.vibrate(
+                        android.os.VibrationEffect.createOneShot(ms.toLong().coerceIn(5L, 120L), android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+                    )
                 } else {
-                    startService(svc)
+                    @Suppress("DEPRECATION")
+                    val v = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        v.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong().coerceIn(5L, 120L), android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        v.vibrate(ms.toLong().coerceIn(5L, 120L))
+                    }
                 }
             } catch (_: Exception) {
-                try {
-                    startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: Exception) {
-                }
             }
         }
     }

@@ -9,12 +9,13 @@
     :root {
       --fox-accent: #00d4ff;
       --fox-blur: 14px;
-      --fox-alpha: 0.055;
-      --foreground: #e6eef6;
-      --muted-foreground: #8fa6bc;
-      --border: rgba(148, 210, 240, 0.22);
-      --card: rgba(14, 21, 32, 0.88);
-      --placeholder: #62788d;
+      --fox-alpha: 0.72;
+      --fox-dim: 0.30;
+      --foreground: #f1f5f9;
+      --muted-foreground: #b4c6d8;
+      --border: rgba(148, 210, 240, 0.28);
+      --card: rgba(10, 16, 26, 0.94);
+      --placeholder: #7a92a8;
     }
     @keyframes pulseSoft {
       0%, 100% { opacity: 0.65; }
@@ -22,34 +23,41 @@
     }
     body {
       background:
-        radial-gradient(circle at 20% 15%, rgba(0, 212, 255, 0.12), transparent 45%),
-        radial-gradient(circle at 82% 70%, rgba(56, 189, 248, 0.08), transparent 42%),
-        radial-gradient(circle at 50% 95%, rgba(0, 230, 118, 0.06), transparent 40%),
-        transparent;
+        radial-gradient(circle at 20% 15%, rgba(0, 212, 255, 0.14), transparent 45%),
+        radial-gradient(circle at 82% 70%, rgba(56, 189, 248, 0.10), transparent 42%),
+        radial-gradient(circle at 50% 95%, rgba(0, 230, 118, 0.08), transparent 40%),
+        rgba(4, 8, 14, var(--fox-dim));
       min-height: 100%;
     }
+    body.overlay-open #app {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+    .hidden { display: none !important; }
     .glass-panel {
       position: relative;
       border-radius: 16px;
-      border: 1px solid rgba(148, 210, 240, 0.22);
-      background: rgba(125, 195, 230, var(--fox-alpha));
+      border: 1px solid rgba(148, 210, 240, 0.28);
+      background: rgba(7, 13, 22, var(--fox-alpha));
       backdrop-filter: blur(var(--fox-blur));
       -webkit-backdrop-filter: blur(var(--fox-blur));
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.10),
-        0 8px 32px rgba(0, 0, 0, 0.12);
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 10px 32px rgba(0, 0, 0, 0.38);
     }
     .glass-chip {
       border-radius: 12px;
-      border: 1px solid rgba(148, 210, 240, 0.20);
-      background: rgba(125, 195, 230, 0.06);
+      border: 1px solid rgba(148, 210, 240, 0.28);
+      background: rgba(10, 18, 30, 0.78);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
+      color: var(--foreground);
       transition: all 0.18s ease;
     }
     .glass-chip:hover {
       border-color: var(--fox-accent);
-      background: rgba(0, 212, 255, 0.12);
+      background: rgba(0, 212, 255, 0.18);
     }
     .corner-accent::before, .corner-accent::after {
       content: "";
@@ -77,9 +85,9 @@
     .dir-badge { transition: all 0.16s ease; }
     .dir-badge.active {
       border-color: var(--fox-accent) !important;
-      background: rgba(0, 212, 255, 0.20) !important;
+      background: rgba(0, 212, 255, 0.26) !important;
       color: var(--fox-accent) !important;
-      transform: scale(1.06);
+      transform: scale(1.12);
     }
     #reactor-stage {
       touch-action: none;
@@ -87,6 +95,9 @@
       -webkit-user-select: none;
     }
     #reactor {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
       transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
       cursor: grab;
     }
@@ -106,8 +117,8 @@
       transition: all 0.18s ease;
     }
     .qs-tile:hover {
-      background: rgba(125, 195, 230, 0.08);
-      border-color: rgba(148, 210, 240, 0.2);
+      background: rgba(125, 195, 230, 0.10);
+      border-color: rgba(148, 210, 240, 0.24);
     }
     .qs-icon {
       width: 44px;
@@ -116,17 +127,17 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 1px solid rgba(148, 210, 240, 0.26);
-      background: rgba(125, 195, 230, 0.07);
+      border: 1px solid rgba(148, 210, 240, 0.32);
+      background: rgba(14, 24, 38, 0.85);
       backdrop-filter: blur(8px);
       color: var(--muted-foreground);
       transition: all 0.2s ease;
     }
     .qs-tile.on .qs-icon {
       border-color: var(--fox-accent);
-      background: rgba(0, 212, 255, 0.22);
+      background: rgba(0, 212, 255, 0.26);
       color: var(--fox-accent);
-      box-shadow: 0 0 14px rgba(0, 212, 255, 0.30), inset 0 1px 0 rgba(255,255,255,0.2);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.35), inset 0 1px 0 rgba(255,255,255,0.22);
     }
     .qs-tile.on .qs-label {
       color: var(--foreground);
@@ -138,25 +149,25 @@
       gap: 10px;
       padding: 12px 14px;
       border-radius: 16px;
-      border: 1px solid rgba(148, 210, 240, 0.22);
-      background: rgba(125, 195, 230, 0.07);
+      border: 1px solid rgba(148, 210, 240, 0.28);
+      background: rgba(12, 21, 34, 0.88);
       backdrop-filter: blur(10px);
       cursor: pointer;
       transition: all 0.2s ease;
     }
     .qs-pill.on {
       border-color: var(--fox-accent);
-      background: rgba(0, 212, 255, 0.18);
-      box-shadow: 0 0 14px rgba(0, 212, 255, 0.22);
+      background: rgba(0, 212, 255, 0.22);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.25);
     }
     .qs-pill .qs-icon { width: 36px; height: 36px; }
     .qs-pill.on .qs-icon {
       border-color: var(--fox-accent);
-      background: rgba(0, 212, 255, 0.25);
+      background: rgba(0, 212, 255, 0.28);
       color: var(--fox-accent);
     }
 
-    /* Slide-down Drawer Backdrop */
+    /* Slide-down Drawer Backdrop — opaque dark scrim prevents home HUD bleed-through */
     #shade-overlay {
       position: fixed;
       inset: 0;
@@ -166,12 +177,12 @@
       justify-content: center;
       padding: 12px;
       overflow-y: auto;
-      background: rgba(6, 12, 20, 0.28);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      background: rgba(4, 8, 15, 0.94);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.24s ease;
+      transition: opacity 0.22s ease;
     }
     #shade-overlay.open {
       opacity: 1;
@@ -179,7 +190,7 @@
     }
     #shade-panel {
       transform: translateY(-28px);
-      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
     }
     #shade-overlay.open #shade-panel {
       transform: translateY(0);
@@ -194,9 +205,9 @@
       align-items: center;
       justify-content: center;
       padding: 14px;
-      background: rgba(6, 12, 20, 0.28);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      background: rgba(4, 8, 15, 0.94);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.22s ease;
@@ -405,18 +416,18 @@
     </header>
 
     <!-- Navigation Tabs -->
-    <nav class="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1">
-      <button data-tab="core" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
-        CORE HUD
+    <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1">
+      <button data-tab="core" class="tab-btn mono text-xs font-bold px-3 py-2 rounded-lg border transition cursor-pointer">
+        CORE
       </button>
-      <button data-tab="drawer" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
-        CONTROL DRAWER
+      <button data-tab="drawer" class="tab-btn mono text-xs font-bold px-3 py-2 rounded-lg border transition cursor-pointer">
+        CONTROLS
       </button>
-      <button data-tab="gestures" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
+      <button data-tab="gestures" class="tab-btn mono text-xs font-bold px-3 py-2 rounded-lg border transition cursor-pointer">
         GESTURES
       </button>
-      <button data-tab="vibe" class="tab-btn mono text-xs font-bold px-4 py-2 rounded-lg border transition cursor-pointer">
-        GLASS TUNING
+      <button data-tab="vibe" class="tab-btn mono text-xs font-bold px-3 py-2 rounded-lg border transition cursor-pointer">
+        GLASS
       </button>
       <div class="ml-auto hidden sm:flex items-center gap-2 mono text-xs text-[var(--muted-foreground)]">
         <span>WAKE:</span>
@@ -548,7 +559,10 @@
     <section id="tab-vibe" class="hidden space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="glass-panel corner-accent p-4 space-y-4">
-          <div class="mono text-xs font-bold accent-text">GLASS BLUR &amp; ACCENT</div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="mono text-xs font-bold accent-text">GLASS TUNING</div>
+            <button onclick="resetGlassPrefs()" class="glass-chip mono text-[11px] font-bold px-2.5 py-1 cursor-pointer">RESET</button>
+          </div>
           <div class="grid grid-cols-2 gap-2">
             <button onclick="setTheme('#00d4ff', 'FOX CYAN')" class="glass-chip mono text-xs font-bold py-2 px-3 text-[#00d4ff] cursor-pointer">FOX CYAN</button>
             <button onclick="setTheme('#f5b041', 'SOLAR GOLD')" class="glass-chip mono text-xs font-bold py-2 px-3 text-[#f5b041] cursor-pointer">SOLAR GOLD</button>
@@ -565,9 +579,16 @@
           <label class="block space-y-1.5">
             <div class="flex justify-between mono text-xs">
               <span class="text-[var(--muted-foreground)]">SURFACE OPACITY</span>
-              <span id="lbl-opacity" class="accent-text font-bold tabular-nums">6%</span>
+              <span id="lbl-opacity" class="accent-text font-bold tabular-nums">72%</span>
             </div>
-            <input id="rng-opacity" type="range" min="0" max="25" step="1" value="6" class="w-full accent-[#00d4ff]" />
+            <input id="rng-opacity" type="range" min="25" max="95" step="1" value="72" class="w-full accent-[#00d4ff]" />
+          </label>
+          <label class="block space-y-1.5">
+            <div class="flex justify-between mono text-xs">
+              <span class="text-[var(--muted-foreground)]">WALLPAPER DIM</span>
+              <span id="lbl-dim" class="accent-text font-bold tabular-nums">30%</span>
+            </div>
+            <input id="rng-dim" type="range" min="0" max="85" step="1" value="30" class="w-full accent-[#00d4ff]" />
           </label>
           <label class="block space-y-1.5">
             <div class="flex justify-between mono text-xs">
@@ -709,7 +730,7 @@
             <span class="mono text-xs text-[var(--muted-foreground)]">${dateStr}</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <span class="mono text-xs font-bold text-[#00e676] mr-1">36%</span>
+            <span class="mono text-xs font-bold text-[#00e676] mr-1">${typeof liveBatPct === 'number' ? liveBatPct : 36}%</span>
             <button onclick="addLog('QS','Edit tiles requested.')" class="w-8 h-8 rounded-full glass-chip flex items-center justify-center cursor-pointer">${ICONS.edit}</button>
             <button onclick="addLog('AUTH','Power menu requires confirmation.','#ff4d5a')" class="w-8 h-8 rounded-full glass-chip flex items-center justify-center cursor-pointer">${ICONS.power}</button>
             <button onclick="toggleShade(false)" class="w-8 h-8 rounded-full glass-chip flex items-center justify-center cursor-pointer">${ICONS.gear}</button>
@@ -899,10 +920,17 @@
       renderDrawers();
     }
 
+    function syncOverlayState() {
+      const anyOpen = document.getElementById('shade-overlay')?.classList.contains('open')
+        || document.getElementById('vault-overlay')?.classList.contains('open');
+      document.body.classList.toggle('overlay-open', !!anyOpen);
+    }
+
     function toggleShade(open) {
       const el = document.getElementById('shade-overlay');
       if (open) renderDrawers();
       el.classList.toggle('open', !!open);
+      syncOverlayState();
     }
 
     // ── Gestures & Core Logic ──
@@ -1003,13 +1031,13 @@
       if (dir) setTimeout(() => document.getElementById('badge-' + dir)?.classList.remove('active'), 650);
     }
 
+    let liveBatPct = 36;
     function updateClock() {
       document.getElementById('hud-clock').textContent = new Date().toTimeString().slice(0, 5);
       renderStatusBar();
     }
     updateClock();
     setInterval(updateClock, 10000);
-    let liveBatPct = 36;
     function pollNativeTelemetry() {
       if (!window.FoxAndroid?.getTelemetry) {
         const cpu = 12 + Math.floor(Math.random() * 24);
@@ -1066,29 +1094,81 @@
       const n = parseInt(hex.slice(1), 16);
       return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
     }
+    const DEFAULT_GLASS = { accent: '#00d4ff', blur: 14, opacity: 72, dim: 30, speed: 1.0 };
+    function loadGlassPrefs() {
+      try {
+        const raw = localStorage.getItem('fox_glass_prefs_v1');
+        if (raw) return { ...DEFAULT_GLASS, ...JSON.parse(raw) };
+      } catch (_) {}
+      return { ...DEFAULT_GLASS };
+    }
+    let glassPrefs = loadGlassPrefs();
+    function saveGlassPrefs() {
+      try { localStorage.setItem('fox_glass_prefs_v1', JSON.stringify(glassPrefs)); } catch (_) {}
+    }
+    function applyGlassPrefs(p = glassPrefs) {
+      accentHex = p.accent || DEFAULT_GLASS.accent;
+      spinSpeed = typeof p.speed === 'number' ? p.speed : DEFAULT_GLASS.speed;
+      document.documentElement.style.setProperty('--fox-accent', accentHex);
+      document.documentElement.style.setProperty('--fox-blur', (p.blur ?? 14) + 'px');
+      document.documentElement.style.setProperty('--fox-alpha', ((p.opacity ?? 72) / 100).toFixed(3));
+      document.documentElement.style.setProperty('--fox-dim', ((p.dim ?? 30) / 100).toFixed(3));
+      const cpuBar = document.getElementById('bar-cpu');
+      if (cpuBar) cpuBar.style.background = accentHex;
+      document.querySelectorAll('input[type="range"]').forEach(el => el.style.accentColor = accentHex);
+      const rb = document.getElementById('rng-blur'); if (rb) rb.value = p.blur ?? 14;
+      const ro = document.getElementById('rng-opacity'); if (ro) ro.value = p.opacity ?? 72;
+      const rd = document.getElementById('rng-dim'); if (rd) rd.value = p.dim ?? 30;
+      const rs = document.getElementById('rng-speed'); if (rs) rs.value = spinSpeed;
+      const lb = document.getElementById('lbl-blur'); if (lb) lb.textContent = (p.blur ?? 14) + ' px';
+      const lo = document.getElementById('lbl-opacity'); if (lo) lo.textContent = (p.opacity ?? 72) + '%';
+      const ld = document.getElementById('lbl-dim'); if (ld) ld.textContent = (p.dim ?? 30) + '%';
+      const ls = document.getElementById('lbl-speed'); if (ls) ls.textContent = spinSpeed.toFixed(1) + '×';
+    }
+    function resetGlassPrefs() {
+      glassPrefs = { ...DEFAULT_GLASS };
+      applyGlassPrefs(glassPrefs);
+      saveGlassPrefs();
+      spawnRipple(accentHex);
+      addLog('THEME', 'Glass tuning reset to defaults.', '#00e676');
+    }
+
     function setTheme(hex, name) {
-      accentHex = hex;
-      document.documentElement.style.setProperty('--fox-accent', hex);
-      document.getElementById('bar-cpu').style.background = hex;
-      document.querySelectorAll('input[type="range"]').forEach(el => el.style.accentColor = hex);
+      glassPrefs.accent = hex;
+      applyGlassPrefs(glassPrefs);
+      saveGlassPrefs();
       spawnRipple(hex);
       switchTab('vibe');
       addLog('THEME', `Accent → ${name}`, '#00e676');
     }
     document.getElementById('rng-blur').addEventListener('input', e => {
       const px = parseInt(e.target.value, 10);
+      glassPrefs.blur = px;
       document.getElementById('lbl-blur').textContent = px + ' px';
       document.documentElement.style.setProperty('--fox-blur', px + 'px');
+      saveGlassPrefs();
     });
     document.getElementById('rng-opacity').addEventListener('input', e => {
       const pct = parseInt(e.target.value, 10);
+      glassPrefs.opacity = pct;
       document.getElementById('lbl-opacity').textContent = pct + '%';
       document.documentElement.style.setProperty('--fox-alpha', (pct / 100).toFixed(3));
+      saveGlassPrefs();
+    });
+    document.getElementById('rng-dim').addEventListener('input', e => {
+      const pct = parseInt(e.target.value, 10);
+      glassPrefs.dim = pct;
+      document.getElementById('lbl-dim').textContent = pct + '%';
+      document.documentElement.style.setProperty('--fox-dim', (pct / 100).toFixed(3));
+      saveGlassPrefs();
     });
     document.getElementById('rng-speed').addEventListener('input', e => {
       spinSpeed = parseFloat(e.target.value);
+      glassPrefs.speed = spinSpeed;
       document.getElementById('lbl-speed').textContent = spinSpeed.toFixed(1) + '×';
+      saveGlassPrefs();
     });
+    applyGlassPrefs(glassPrefs);
 
     function addLog(tag, text, color = accentHex) {
       const log = document.getElementById('log');
@@ -1187,6 +1267,15 @@
       if (turnOff) qsState[key] = false;
       else if (turnOn) qsState[key] = true;
       else qsState[key] = !qsState[key];
+
+      if (window.FoxAndroid) {
+        if (key === 'torch' && FoxAndroid.toggleTorch) {
+          FoxAndroid.toggleTorch(!!qsState[key]);
+        } else if (['wifi', 'bt', 'airplane', 'data', 'hotspot', 'powersave', 'location', 'dnd', 'dark', 'eye'].includes(key) && FoxAndroid.openSystemPanel) {
+          FoxAndroid.openSystemPanel(key);
+        }
+      }
+
       renderDrawers();
       renderStatusBar();
       const msg = `${label} ${qsState[key] ? 'enabled' : 'disabled'}.`;
@@ -1314,6 +1403,10 @@
         const target = openM[1].trim();
         const found = VAULT_APPS.find(a => a.name.toLowerCase() === target || a.name.toLowerCase().includes(target));
         if (found) {
+          if (window.FoxAndroid?.launchApp) {
+            const ok = FoxAndroid.launchApp(found.pkg);
+            return reply('APP', ok ? `Launched ${found.name}.` : `Could not launch ${found.name}.`, ok ? '#00e676' : '#ff4d5a');
+          }
           return reply('APP', `Launched ${found.name} (${found.pkg}).`);
         }
         return reply('APP', `App "${target}" not found in Vault.`, '#ffb300');
@@ -1380,19 +1473,26 @@
 
       document.getElementById('vault-count').textContent = `${filtered.length} / ${VAULT_APPS.length} packages · Samsung A52 5G`;
       const grid = document.getElementById('vault-grid');
-      grid.innerHTML = filtered.map(a => `
-        <button class="vault-card" onclick="launchVaultApp('${a.name.replace(/'/g, "\\'")}', '${a.pkg}')">
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      grid.innerHTML = filtered.map((a, idx) => `
+        <button class="vault-card" data-vault-idx="${idx}">
           <div class="flex items-center justify-between gap-2 w-full">
             <div class="w-9 h-9 rounded-lg flex items-center justify-center mono text-xs font-extrabold border"
-                 style="color:${a.color}; border-color:${a.color}55; background:${a.color}18;">
-              ${a.glyph}
+                 style="color:${esc(a.color)}; border-color:${esc(a.color)}55; background:${esc(a.color)}18;">
+              ${esc(a.glyph)}
             </div>
-            <span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)]">${a.cat}</span>
+            <span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)]">${esc(a.cat)}</span>
           </div>
-          <div class="mono text-xs font-bold text-[var(--foreground)] truncate w-full">${a.name}</div>
-          <div class="mono text-[10px] text-[var(--muted-foreground)] truncate w-full">${a.pkg}</div>
+          <div class="mono text-xs font-bold text-[var(--foreground)] truncate w-full">${esc(a.name)}</div>
+          <div class="mono text-[10px] text-[var(--muted-foreground)] truncate w-full">${esc(a.pkg)}</div>
         </button>
       `).join('');
+      grid.querySelectorAll('[data-vault-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const app = filtered[parseInt(btn.getAttribute('data-vault-idx'), 10)];
+          if (app) launchVaultApp(app.name, app.pkg);
+        });
+      });
     }
 
     function toggleVault(open) {
@@ -1402,6 +1502,7 @@
         setTimeout(() => document.getElementById('vault-search')?.focus(), 120);
       }
       el.classList.toggle('open', !!open);
+      syncOverlayState();
     }
 
     function launchVaultApp(name, pkg) {
@@ -1423,49 +1524,54 @@
       }
     });
 
-    // ── Directional Swipe + Double-Tap Core Controller ──
+    // ── Directional Swipe + Double-Tap Core Controller (Pointer + Touch) ──
     const canvas = document.getElementById('reactor');
+    const stage = document.getElementById('reactor-stage');
     let dragStart = null;
     let activeDir = null;
     let lastTapTime = 0;
     let singleTapTimer = null;
 
-    function detectDir(dx, dy, threshold = 30) {
+    function detectDir(dx, dy, threshold = 24) {
       if (Math.hypot(dx, dy) < threshold) return null;
       return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
     }
-    canvas.addEventListener('pointerdown', e => {
-      dragStart = { x: e.clientX, y: e.clientY }; activeDir = null;
+    function startDragAt(x, y) {
+      dragStart = { x, y };
+      activeDir = null;
       canvas.style.transition = 'none';
-      canvas.setPointerCapture?.(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', e => {
+    }
+    function moveDragTo(x, y) {
       if (!dragStart) return;
-      const dx = e.clientX - dragStart.x; const dy = e.clientY - dragStart.y;
-      canvas.style.transform = `translate(${Math.max(-28, Math.min(28, dx * 0.45))}px, ${Math.max(-28, Math.min(28, dy * 0.45))}px)`;
-      const dir = detectDir(dx, dy, 24);
+      const dx = x - dragStart.x;
+      const dy = y - dragStart.y;
+      canvas.style.transform = `translate(${Math.max(-30, Math.min(30, dx * 0.45))}px, ${Math.max(-30, Math.min(30, dy * 0.45))}px)`;
+      const dir = detectDir(dx, dy, 20);
       if (dir !== activeDir) {
         activeDir = dir;
         ['right', 'left', 'up', 'down'].forEach(d => document.getElementById('badge-' + d)?.classList.toggle('active', d === dir));
       }
-    });
-    function endDrag(e) {
+    }
+    function finishDragAt(x, y) {
       if (!dragStart) return;
-      const dir = detectDir(e.clientX - dragStart.x, e.clientY - dragStart.y, 30);
-      dragStart = null; activeDir = null;
+      const dir = detectDir(x - dragStart.x, y - dragStart.y, 24);
+      dragStart = null;
+      activeDir = null;
       canvas.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
       canvas.style.transform = 'translate(0px, 0px)';
       ['right', 'left', 'up', 'down'].forEach(d => document.getElementById('badge-' + d)?.classList.remove('active'));
       if (dir) {
         clearTimeout(singleTapTimer);
+        if (window.FoxAndroid?.vibrate) FoxAndroid.vibrate(25);
         flashDirection(dir);
         runCmd(gestures[dir], `SWIPE ${DIR_META[dir].arrow}`);
         return;
       }
       const now = Date.now();
-      if (now - lastTapTime < 300) {
+      if (now - lastTapTime < 320) {
         clearTimeout(singleTapTimer);
         lastTapTime = 0;
+        if (window.FoxAndroid?.vibrate) FoxAndroid.vibrate(20);
         addLog('VAULT', 'Double-tap core → App Vault opened.', accentHex);
         toggleVault(true);
       } else {
@@ -1473,11 +1579,51 @@
         singleTapTimer = setTimeout(() => {
           triggerListen();
           lastTapTime = 0;
-        }, 290);
+        }, 300);
       }
     }
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
+
+    stage.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') return;
+      startDragAt(e.clientX, e.clientY);
+      stage.setPointerCapture?.(e.pointerId);
+    });
+    stage.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      moveDragTo(e.clientX, e.clientY);
+    });
+    stage.addEventListener('pointerup', e => {
+      if (e.pointerType === 'touch') return;
+      finishDragAt(e.clientX, e.clientY);
+    });
+    stage.addEventListener('pointercancel', e => {
+      if (e.pointerType === 'touch') return;
+      dragStart = null;
+      canvas.style.transform = 'translate(0px, 0px)';
+    });
+
+    stage.addEventListener('touchstart', e => {
+      const t = e.touches[0];
+      if (!t) return;
+      e.preventDefault();
+      startDragAt(t.clientX, t.clientY);
+    }, { passive: false });
+    stage.addEventListener('touchmove', e => {
+      const t = e.touches[0];
+      if (!t) return;
+      e.preventDefault();
+      moveDragTo(t.clientX, t.clientY);
+    }, { passive: false });
+    stage.addEventListener('touchend', e => {
+      const t = e.changedTouches[0];
+      if (!t) return;
+      e.preventDefault();
+      finishDragAt(t.clientX, t.clientY);
+    }, { passive: false });
+    stage.addEventListener('touchcancel', () => {
+      dragStart = null;
+      canvas.style.transform = 'translate(0px, 0px)';
+    });
 
     // ── Core Canvas Renderer ──
     const ctx = canvas.getContext('2d');
